@@ -17,10 +17,11 @@ interface Unit { idx: number; node: number | null; transit: Transit | null; lega
 interface Road { to: number; weight: number; }
 interface Gift { gid: number; dest: number; status: string; }
 interface VisibleUnit { node: number | null; transit: Transit | null; }
+interface GoblinUnit extends VisibleUnit { destroy_timer: number; dwell: number; }
 interface Observation {
   my: Unit[];
   elves: VisibleUnit[];
-  goblins: VisibleUnit[];
+  goblins: GoblinUnit[];
   gifts: Gift[];
   carrying: Record<string, number[]>;
   slow_tiles?: number[];
@@ -152,13 +153,20 @@ function clusteredLoadout(gids: number[], n: number, dests: Record<string, numbe
 }
 
 function elfStartNodes(view: any, stat: any): number[] {
-  // With one or two Elves, the seeded starts spread us safely over the map;
-  // forcing an adjacent start at the first gift often exposes us to a swarm.
-  if (view.n_elves <= 2) return view.default_starts;
   const goblinDistance = distancesFrom(view.goblin_starts);
   const blocked = new Set<string>((view.roadblocks ?? []).map(([a, b]: [number, number]) => blockedKey(a, b)));
   const forbidden = new Set<number>(Object.values(stat.gift_dests));
   const occupied = new Set<number>(view.goblin_starts);
+  if (view.n_elves <= 2) {
+    // For 1-2 elves, avoid starting on or adjacent to any goblin start to prevent tick-1 catches.
+    return view.default_starts.map((def: number) => {
+      if (!occupied.has(def) && goblinDistance[def] > 1) return def;
+      const opts = roads[def]
+        .filter(r => !forbidden.has(r.to) && !occupied.has(r.to) && !blocked.has(blockedKey(def, r.to)))
+        .sort((a, b) => goblinDistance[b.to] - goblinDistance[a.to]);
+      return opts[0]?.to ?? def;
+    });
+  }
   return Array.from({ length: view.n_elves }, (_, index) => {
     const seed = clusterSeeds[index];
     if (seed === undefined) return view.default_starts[index];
@@ -169,13 +177,14 @@ function elfStartNodes(view: any, stat: any): number[] {
   });
 }
 
-// Ticks for the nearest Goblin to reach each node, on the same weighted graph.
-// Goblins ignore Elf roadblocks, and snow slows both sides equally.
-function goblinReach(goblins: VisibleUnit[], slow: Set<number>, slowTicks: number): Float64Array {
+// Ticks for the nearest free Goblin to reach each node.
+// Goblins busy destroying a gift (destroy_timer > 0) cannot catch anyone and are excluded.
+function goblinReach(goblins: GoblinUnit[], slow: Set<number>, slowTicks: number): Float64Array {
   const distance = new Float64Array(roads.length);
   distance.fill(Infinity);
   const queue = new MinHeap();
   for (const goblin of goblins) {
+    if (goblin.destroy_timer > 0) continue; // busy — not a threat
     if (goblin.node !== null) {
       if (distance[goblin.node] > 0) {
         distance[goblin.node] = 0;
@@ -443,39 +452,101 @@ function selectSlowTiles(maxCount: number, excluded: Set<number>): number[] {
     .slice(0, maxCount);
 }
 
-// Route each Goblin toward an Elf, but avoid sending the entire pack after one
-// target while other Elves deliver unopposed. At most four reverse searches
-// cover all Goblins without a shortest-path search per unit.
+// High-betweenness central nodes: goblins placed here are on the elf's most
+// likely delivery routes, not at extremal dead-ends.
+function centralStarts(n: number): number[] {
+  const nodeCount = roads.length;
+  const seeds = spreadStarts(Math.min(6, n + 2));
+  const nodeScore = new Float64Array(nodeCount);
+  for (const seed of seeds) {
+    const dist = distancesFrom([seed]);
+    const parent = new Int32Array(nodeCount).fill(-1);
+    for (let u = 0; u < nodeCount; u++) {
+      for (const road of roads[u]) {
+        const v = road.to;
+        if (dist[u] + road.weight === dist[v] && dist[u] < dist[v]) parent[v] = u;
+      }
+    }
+    const order = Array.from({ length: nodeCount }, (_, i) => i)
+      .sort((a, b) => dist[b] - dist[a]);
+    const sub = new Float64Array(nodeCount).fill(1);
+    for (const v of order) { const p = parent[v]; if (p !== -1) sub[p] += sub[v]; }
+    for (let u = 0; u < nodeCount; u++) nodeScore[u] += sub[u];
+  }
+  // Pick top-betweenness nodes using spread seeding to avoid clustering at a single hub.
+  const result: number[] = [];
+  const fields: Float64Array[] = [];
+  const taken = new Set<number>();
+  const sorted = Array.from({ length: nodeCount }, (_, i) => i)
+    .sort((a, b) => nodeScore[b] - nodeScore[a]);
+  for (let k = 0; k < n; k++) {
+    let best = sorted.find(nd => !taken.has(nd)) ?? sorted[0];
+    if (fields.length > 0) {
+      let bestScore = -1;
+      for (const nd of sorted.slice(0, Math.min(nodeCount, n * 20))) {
+        if (taken.has(nd)) continue;
+        let minDist = Infinity;
+        for (const f of fields) if (f[nd] < minDist) minDist = f[nd];
+        const score = nodeScore[nd] * Math.sqrt(minDist + 1);
+        if (score > bestScore) { bestScore = score; best = nd; }
+      }
+    }
+    result.push(best);
+    taken.add(best);
+    fields.push(distancesFrom([best]));
+  }
+  return result;
+}
+
+// Build a backward Dijkstra field (goblins move toward `target`).
+function buildPursuitField(target: number, slow: Set<number>, slowTicks: number):
+    { next: Int32Array; distance: Float64Array } {
+  const next = new Int32Array(roads.length).fill(-1);
+  const distance = new Float64Array(roads.length).fill(Infinity);
+  const queue = new MinHeap();
+  distance[target] = 0;
+  queue.push([0, target, -1]);
+  while (queue.length) {
+    const [cost, node] = queue.pop();
+    if (cost !== distance[node]) continue;
+    for (const road of roads[node]) {
+      const weight = slow.has(node) || slow.has(road.to)
+        ? Math.max(road.weight, slowTicks) : road.weight;
+      const nextCost = cost + weight;
+      if (nextCost >= distance[road.to]) continue;
+      distance[road.to] = nextCost;
+      next[road.to] = node;
+      queue.push([nextCost, road.to, -1]);
+    }
+  }
+  return { next, distance };
+}
+
+// Route each Goblin toward an Elf. For in-transit Elves, also build a projected field
+// 1 hop beyond their arrival node (the highest-degree neighbour ≠ frm) so some Goblins
+// get ahead of the Elf and intercept rather than chase from behind.
 function goblinPursuit(obs: Observation, slow: Set<number>, slowTicks: number): (number | null)[] {
-  const fields: { next: Int32Array; distance: Float64Array }[] = [];
+  const fields: { next: Int32Array; distance: Float64Array; lead: number }[] = [];
   for (const elf of obs.elves) {
     const target = elf.node ?? elf.transit?.to;
     if (target === undefined || target === null) continue;
-    const next = new Int32Array(roads.length);
-    next.fill(-1);
-    const distance = new Float64Array(roads.length);
-    distance.fill(Infinity);
-    const queue = new MinHeap();
-    distance[target] = 0;
-    queue.push([0, target, -1]);
-    while (queue.length) {
-      const [cost, node] = queue.pop();
-      if (cost !== distance[node]) continue;
-      for (const road of roads[node]) {
-        // Goblins can pass through Elf roadblocks; slow tiles slow both sides.
-        const weight = slow.has(node) || slow.has(road.to)
-          ? Math.max(road.weight, slowTicks) : road.weight;
-        const nextCost = cost + weight;
-        if (nextCost >= distance[road.to]) continue;
-        distance[road.to] = nextCost;
-        next[road.to] = node;
-        queue.push([nextCost, road.to, -1]);
+    const lead = elf.transit ? elf.transit.weight - elf.transit.progress : 0;
+    fields.push({ ...buildPursuitField(target, slow, slowTicks), lead });
+    // Projected intercept: 1 hop beyond transit.to along elf's most likely direction.
+    if (elf.transit) {
+      const { frm, to } = elf.transit;
+      let projNode = -1, projWeight = 0, projDeg = -1;
+      for (const road of roads[to]) {
+        if (road.to === frm) continue;
+        if (roads[road.to].length > projDeg) {
+          projDeg = roads[road.to].length;
+          projNode = road.to;
+          projWeight = road.weight;
+        }
       }
+      if (projNode >= 0)
+        fields.push({ ...buildPursuitField(projNode, slow, slowTicks), lead: lead + projWeight });
     }
-    fields.push({ next, distance,
-      // Ticks until this Elf reaches its arrival node. An Elf mid-road cannot be
-      // caught where it is, only where it arrives, and not before it gets there.
-      lead: elf.transit ? elf.transit.weight - elf.transit.progress : 0 });
   }
   const assigned = new Int32Array(fields.length);
   const moves: (number | null)[] = Array(obs.my.length).fill(null);
@@ -503,11 +574,9 @@ function goblinPursuit(obs: Observation, slow: Set<number>, slowTicks: number): 
 function chooseMoves(stat: any, obs: Observation): (number | null)[] {
   const slow = new Set(obs.slow_tiles ?? []);
   if (stat.side === "goblin") {
-    const balance = obs.elves.length > 1 &&
-      (mapKind === "walls" || mapKind === "spatial");
-    return balance
-      ? goblinPursuit(obs, slow, stat.slow_ticks ?? 0)
-      : goblinNearest(obs, slow, stat.slow_ticks ?? 0);
+    // goblinPursuit handles all cases: ETA-based assignment spreads goblins naturally
+    // even with a single elf target; projected intercept fields are added for in-transit elves.
+    return goblinPursuit(obs, slow, stat.slow_ticks ?? 0);
   }
   const blocked = new Set(obs.roadblocks.map(([a, b]) => blockedKey(a, b)));
   const active = new Map(obs.gifts.filter((gift) => gift.status === "carried")
@@ -515,9 +584,8 @@ function chooseMoves(stat: any, obs: Observation): (number | null)[] {
   const goblinDistance = goblinReach(obs.goblins, slow, stat.slow_ticks ?? 0);
   const oncoming = new Set<string>();
   for (const g of obs.goblins) {
-    if (g.transit) oncoming.add(`${g.transit.frm}>${g.transit.to}`);
+    if (g.transit && g.destroy_timer === 0) oncoming.add(`${g.transit.frm}>${g.transit.to}`);
   }
-  const risk = 15;
   return obs.my.map((unit) => {
     if (unit.node === null) return null; // committed to a road already
     const destinations = new Set<number>();
@@ -525,6 +593,9 @@ function chooseMoves(stat: any, obs: Observation): (number | null)[] {
       const dest = active.get(gid);
       if (dest !== undefined) destinations.add(dest);
     }
+    // Scale risk by carry count: heavily loaded elves detour more aggressively.
+    const carrying = obs.carrying[String(unit.idx)]?.length ?? 0;
+    const risk = carrying <= 1 ? 8 : carrying <= 4 ? 15 : 22;
     const hop = elfSafeHop(unit.node, destinations, slow, blocked, stat.slow_ticks ?? 0,
       goblinDistance, oncoming, risk);
     return hop !== null && unit.legal_targets.includes(hop) ? hop : null;
@@ -552,13 +623,12 @@ rl.on("line", (line: string) => {
       break;
     }
     case "goblin_setup": {
-      // Spread starts reliably help on grid and spatial 4-elf games (all-map coverage needed).
-      // On walls maps and 1-3 elf games, extremal nodes land in corridor dead-ends far from
-      // the action — seeded defaults perform better there.
       const nElves = m.view.n_elves;
       const starts = (nElves >= 4 && mapKind !== "walls")
         ? spreadStarts(m.view.n_goblins)
-        : m.view.default_starts;
+        : nElves === 1
+          ? centralStarts(m.view.n_goblins)   // central betweenness: on elf's likely route
+          : m.view.default_starts;
       out = {
         type: "goblin_setup",
         starts,
