@@ -10,10 +10,32 @@ leaderboard API field. Where something is a guess, it says so.
 | Hotfix@1 | 0% | very negative | 0 | 0 | 100% | Elf routing only, naive Goblins | yes, lost all 36 |
 | Hotfix@2 | 25.0% | −19.35% | 25% | 0% | 75% | + Goblin pursuit | yes |
 | Hotfix@3 | 35.0% | −10.52% | 35% | 0% | 65% | + clustered loadout, safer starts on 3–4 Elf maps | yes |
-| Hotfix@4 | **40.8%** | **−8.42%** | **40%** | **2%** | **58%** | + balanced Goblin coverage on walls & 4-Elf spatial | yes |
+| Hotfix@4 | 40.8% | −8.42% | 40% | 2% | 58% | + balanced Goblin coverage on walls & 4-Elf spatial | yes |
+| Hotfix@5 | **54.2%** | **+5.96%** | 53% | 2% | 45% | + Goblin-aware Elf routing (`elfSafeHop`), roadblocks, spread starts, ETA pursuit | yes |
 
-Each step is a real improvement, and each is currently `pending: false` with
+Each step is a real improvement, and each is `pending: false` with
 **zero forfeits** across all of Hotfix's practice logs.
+
+### The biggest lesson of the day: fix the side that is actually losing
+
+Three consecutive attempts to improve the **Goblin** side (roadblocks, spread
+starts, widening coverage) all failed out-of-sample, and the best of them was
+worth ~2 points. The single largest gain came from noticing that **39% of our
+gifts were being destroyed** while our Elves walked straight into Goblins, and
+then fixing the **Elf** side: **+13.4 points in one change**.
+
+Micro-tuning a side that is already near its local optimum yields noise.
+Measuring *where the points are actually leaking* before optimising is what
+produced the leap.
+
+### Never judge a `pending` row
+
+Partway through Hotfix@5's run the board showed **10.0%**, and a rollback was
+nearly triggered. The final value was **54.2%**. Early pending samples mix a few
+completed halves with maps whose long halves are still running. Always wait for
+`pending: false` and a full 72 half logs before judging, reverting, or
+celebrating.
+
 
 ## Rule 1 — Never upload an untested change, and never upload without approval
 

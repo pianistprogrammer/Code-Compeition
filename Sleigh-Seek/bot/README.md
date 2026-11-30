@@ -170,8 +170,33 @@ against a 100 ms budget.
 
 **Uploaded** as `hotfix-v5.zip` from `GA` commit `d3273b3`
 (`bot.ts` sha256 `f00c827d94c58adc205f2f115c429c47211daa98e24d9426a5665f500127fcd1`),
-with Jerry's explicit approval. The final board result replaces the "awaiting"
-line below once `pending` clears.
+with Jerry's explicit approval.
+
+### Hotfix@5 final result: 54.2% points, +5.96% margin
+
+`pending: false`, 72 half logs, **0 forfeits**, 44,362 ticks played:
+
+| version | points | margin | W | D | L |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hotfix@2 | 25.0% | −19.35% | 25% | 0% | 75% |
+| Hotfix@3 | 35.0% | −10.52% | 35% | 0% | 65% |
+| Hotfix@4 | 40.8% | −8.42% | 40% | 2% | 58% |
+| **Hotfix@5** | **54.2%** | **+5.96%** | **53%** | **2%** | **45%** |
+
+**+13.4 points and +14.4 margin points over v4**, the largest single step so
+far, and the first positive margin. Goblin-aware Elf routing transferred from
+local to live, which the flat "just tune the Goblins" line of work never did.
+
+**Caveat that turned out not to bite, but must stay on record:** the local
+100% was against our own predictable v4 Goblins. It transferred because the
+site's bots also chase along shortest paths, but at 54.2% rather than 100%.
+
+**Process warning — do not act on early `pending` readings.** Partway through
+this run the board showed Hotfix@5 at **10.0%**, and a rollback was nearly
+triggered. The final value was **54.2%**. Early pending samples can be drawn
+from a handful of unfavourable maps with long halves still running. Always wait
+for `pending: false`, and check the half-log count, before judging or reverting.
+
 
 **Caveat:** the 100% is against **our own v4**, whose Goblins chase the nearest
 Elf predictably. The site's `smart` may anticipate better, so expect a large but
