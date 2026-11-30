@@ -3,10 +3,13 @@ import type { Mission, Scenario } from "../../shared/schema";
 import {
   missionMetrics,
   teamAvailable,
+  deliveryProjection,
+  plural,
   type Recommendation,
 } from "../../shared/engine";
 import { useWorld } from "../state/store";
 import { WorldMap } from "./WorldMap";
+import { DeliveryEstimate } from "./DeliveryEstimate";
 export function RecommendationAnalysis({
   state,
   mission,
@@ -25,12 +28,13 @@ export function RecommendationAnalysis({
       <div className="analysis-unavailable">
         <MapPin size={22} />
         <p>
-          No connected route is available. Resolve a roadblock in the incident
-          center, then reassess this mission.
+          No acceptable safe route is available. Review road access and threat
+          conditions in the incident center, then reassess this mission.
         </p>
       </div>
     );
   const metrics = proposed.metrics;
+  const estimate = deliveryProjection(state, mission, { path: proposed.path });
   return (
     <div className="recommendation-analysis">
       <div className="analysis-exposure">
@@ -39,14 +43,32 @@ export function RecommendationAnalysis({
           <b>Peak route exposure</b>
           <span>Current / proposed</span>
         </div>
-        <div className="exposure-row">
+        <div
+          className={
+            "exposure-row severity-" +
+            (current.exposure >= 65
+              ? "danger"
+              : current.exposure >= 45
+                ? "warning"
+                : "safe")
+          }
+        >
           <span>Current</span>
           <div>
             <i style={{ width: current.exposure + "%" }} />
           </div>
           <strong>{current.exposure}</strong>
         </div>
-        <div className="exposure-row proposed">
+        <div
+          className={
+            "exposure-row proposed severity-" +
+            (metrics.exposure >= 65
+              ? "danger"
+              : metrics.exposure >= 45
+                ? "warning"
+                : "safe")
+          }
+        >
           <span>Proposed</span>
           <div>
             <i style={{ width: metrics.exposure + "%" }} />
@@ -68,11 +90,17 @@ export function RecommendationAnalysis({
           </strong>
         </div>
         <div>
-          <span>Deadline buffer</span>
-          <strong className={metrics.buffer < 0 ? "text-danger" : ""}>
-            {metrics.buffer > 0 ? "+" : ""}
-            {metrics.buffer}
-            <small> min</small>
+          <span>Conditional deadline buffer</span>
+          <strong
+            className={
+              estimate.buffer !== null && estimate.buffer < 0
+                ? "text-danger"
+                : ""
+            }
+          >
+            {estimate.buffer === null
+              ? "Awaiting clearance"
+              : (estimate.buffer > 0 ? "+" : "") + estimate.buffer + " min"}
           </strong>
         </div>
         <div>
@@ -80,7 +108,7 @@ export function RecommendationAnalysis({
           <span>At this checkpoint</span>
           <strong>
             {crews.length}
-            <small> crews available</small>
+            <small> {plural(crews.length, "crew")} available</small>
           </strong>
         </div>
       </div>
@@ -110,9 +138,15 @@ export function RecommendationAnalysis({
           Projected plan for {mission.gifts} gifts. Applying it records a plan
           change; delivery totals change only on arrival.
         </p>
+        <DeliveryEstimate estimate={estimate} />
         <button
           className="button button-primary"
-          disabled={busy || mission.segmentElapsed > 0 || !metrics.feasible}
+          disabled={
+            busy ||
+            mission.segmentElapsed > 0 ||
+            !metrics.feasible ||
+            metrics.exposure >= 65
+          }
           onClick={async () => {
             if (
               await command({

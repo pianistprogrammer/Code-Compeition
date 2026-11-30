@@ -4,6 +4,8 @@ import type { Scenario } from "../../shared/schema";
 import {
   effectiveRoad,
   crewTravelMinutes,
+  crewMovementReady,
+  plural,
   crewBenefit,
   missionMetrics,
   missionIssue,
@@ -141,8 +143,9 @@ export function MapInspector({
       {place && inspection.type === "crews" && (
         <>
           <p>
-            {crews.length} crews stationed at {place.name}. Select a crew for
-            members, assignment and travel details.
+            {crews.length} {plural(crews.length, "crew")} stationed at{" "}
+            {place.name}. Select a crew for members, assignment and travel
+            details.
           </p>
           <div className="inspector-list">
             {crews.map((t) => (
@@ -257,7 +260,7 @@ export function MapInspector({
           {crew.reposition && (
             <p>
               <b>
-                {crew.reposition.status === "holding"
+                {!crewMovementReady(state, crew)
                   ? "Checkpoint hold"
                   : "Repositioning"}
               </b>{" "}

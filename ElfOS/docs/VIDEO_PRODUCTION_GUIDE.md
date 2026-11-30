@@ -6,6 +6,8 @@ Make a premium Christmas product launch built around a real Bellhaven rescue. Ta
 
 This document supersedes the older cut suggestions in [DEMO.md](DEMO.md). It is self-contained for recording; [VIDEO_VOICEOVER.md](VIDEO_VOICEOVER.md) supplies narration alone, [VIDEO_AGENT_PROMPT.md](VIDEO_AGENT_PROMPT.md) is the paste-ready production brief, and [RELEASE_READINESS.md](RELEASE_READINESS.md) covers the handoff commit. Paths below are relative to **ElfOS/** unless stated otherwise.
 
+**Phase 3.2 recording note:** the core polish preserves the Bellhaven route, arrival, gift totals and storyboard. Updated footage has clearer conditional arrival estimates and unsafe-reference labels; after recovery, the Overview action becomes **Review delivery plans**. Explicitly select **1×** and keep playback paused before the numeric master take: reset now retains the saved speed preference. See [PHASE3-2.md](PHASE3-2.md) for verification and the review checklist. The original Phase 3.1 handoff above remains the pinned recording baseline until the team publishes the patch.
+
 ## 1. Official requirements and presentation priorities
 
 Authority: the preserved [original competition article](../01-the-elves-need-an-elfos.md) and [track README](../README.md). The video must be a **maximum three-minute pitch**, present the idea, explain the concept, demonstrate the final working prototype, and briefly introduce the **actual AI tools and technologies used during development**.

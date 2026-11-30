@@ -10,6 +10,7 @@ import {
 import {
   execute,
   missionMetrics,
+  deliveryProjection,
   effectiveRoad,
   teamAvailable,
   timeLabel,
@@ -51,7 +52,7 @@ const choices = [
   },
 ] as const;
 export function CrisisDialog({ onClose }: { onClose: () => void }) {
-  const { state, selected, command, busy } = useWorld();
+  const { state, selected, command, busy, replay } = useWorld();
   const missions = state.missions.filter(
     (m) => m.status !== "completed" && m.status !== "cancelled",
   );
@@ -217,7 +218,7 @@ export function CrisisDialog({ onClose }: { onClose: () => void }) {
                     </div>
                   )}
                   <div>
-                    <dt>Deadline buffer</dt>
+                    <dt>Travel-only deadline buffer</dt>
                     <dd>
                       {missionMetrics(state, mission).buffer} →{" "}
                       {missionMetrics(preview.state, after).feasible
@@ -242,6 +243,26 @@ export function CrisisDialog({ onClose }: { onClose: () => void }) {
                     </dd>
                   </div>
                 </dl>
+                <div className="small">
+                  Conditional arrival before / after:{" "}
+                  {(() => {
+                    const before = deliveryProjection(state, mission),
+                      next = deliveryProjection(preview.state!, after);
+                    return (
+                      (before.arrival === null
+                        ? "Awaiting clearance"
+                        : timeLabel(before.arrival)) +
+                      " → " +
+                      (next.arrival === null
+                        ? "Awaiting clearance"
+                        : timeLabel(next.arrival))
+                    );
+                  })()}
+                  <p>
+                    Includes current production and crew travel. Route approval
+                    and dispatch are required after confirmation.
+                  </p>
+                </div>
                 <p className="small">
                   Preview only. The incident takes effect when you confirm.
                 </p>
@@ -250,13 +271,19 @@ export function CrisisDialog({ onClose }: { onClose: () => void }) {
           )}
         </aside>
       </div>
+      {replay !== null && (
+        <p className="form-note">
+          Replay is read only. Close this preview and Return to current in
+          Operations Log before introducing an incident.
+        </p>
+      )}
       <div className="modal-actions">
         <button className="button button-secondary" onClick={onClose}>
           Cancel
         </button>
         <button
           className="button button-primary"
-          disabled={busy || !missionId || !!preview.error}
+          disabled={busy || replay !== null || !missionId || !!preview.error}
           onClick={async () => {
             if (await command({ type: "incident", kind, missionId })) onClose();
           }}

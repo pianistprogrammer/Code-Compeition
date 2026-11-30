@@ -13,7 +13,9 @@ import {
   recommendations,
   timeLabel,
   teamAvailable,
+  plural,
 } from "../../shared/engine";
+import { crewStatus } from "../components/CrewStatus";
 import { PolarScene } from "../components/WorldArt";
 import { WorldMap } from "../components/WorldMap";
 import { Star } from "../components/Brand";
@@ -47,7 +49,8 @@ export function Dashboard() {
             <span className="live-dot" />
             <strong>{stats.readiness}% ready</strong>
             <span>·</span>
-            {stats.active} mission underway<span>·</span>
+            {stats.active} {plural(stats.active, "mission")} underway
+            <span>·</span>
             {stats.atRiskGifts} gifts need attention
           </div>
         </div>
@@ -78,7 +81,17 @@ export function Dashboard() {
           </div>
           <div>
             <span className="eyebrow">CHRISTMAS READINESS</span>
-            <strong>Wonder, in the making.</strong>
+            <strong>
+              {stats.complete
+                ? "Every planned wish delivered."
+                : "Wonder, in the making."}
+            </strong>
+            {stats.complete && (
+              <span className="small">
+                {stats.delivered.toLocaleString()} gifts delivered · 0
+                outstanding · workshop complete
+              </span>
+            )}
             <span className="small muted">Production 45% · deliveries 55%</span>
           </div>
         </div>
@@ -135,7 +148,7 @@ export function Dashboard() {
                 stats.atRisk.length +
                 " mission" +
                 (stats.atRisk.length === 1 ? "" : "s")
-              : "All routes looking clear"}{" "}
+              : "No deliveries need attention"}{" "}
             <ArrowRight size={13} />
           </button>
         </div>
@@ -182,8 +195,12 @@ export function Dashboard() {
             <p>
               {urgent
                 ? state.missions.find((m) => m.id === urgent.missionId)!.name +
-                  " needs your attention. We found a way forward."
-                : "Your deliveries are on track. Plan the next mission and keep the wonder moving."}
+                  (urgent.route
+                    ? " needs your attention. Review the available approach."
+                    : " needs your attention. Road access needs intervention.")
+                : stats.complete
+                  ? "All allocated gifts have arrived. Revisit the deliveries and decisions in Operations Log."
+                  : "Your deliveries are on track. Review the remaining plans and keep the wonder moving."}
             </p>
             {urgent && (
               <div className="ns-insight">
@@ -202,9 +219,24 @@ export function Dashboard() {
             )}
             <button
               className="button button-gold"
-              onClick={() => navigate("control", urgent?.missionId || "SL-028")}
+              onClick={() =>
+                stats.complete
+                  ? navigate("history")
+                  : navigate(
+                      "control",
+                      urgent?.missionId ||
+                        state.missions.find(
+                          (m) => !["completed", "cancelled"].includes(m.status),
+                        )?.id,
+                    )
+              }
             >
-              Review recovery plan <ArrowUpRight size={16} />
+              {urgent
+                ? "Review recovery plan"
+                : stats.complete
+                  ? "Review delivery history"
+                  : "Review delivery plans"}{" "}
+              <ArrowUpRight size={16} />
             </button>
             <div className="ns-footer">
               Graph-based insight. Elf-led decisions.
@@ -266,7 +298,8 @@ export function Dashboard() {
               <h2>Meet your night shift.</h2>
             </div>
             <span className="small muted">
-              {stats.available} crews available · {stats.elves} elves
+              {stats.available} {plural(stats.available, "crew")} available ·{" "}
+              {stats.elves} elves
             </span>
           </div>
           <div className="crew-grid">
@@ -285,19 +318,13 @@ export function Dashboard() {
                 <div>
                   <strong>{t.name}</strong>
                   <span>
-                    {t.members.length} elves ·{" "}
-                    {t.reposition
-                      ? t.reposition.status === "holding"
-                        ? "Checkpoint hold"
-                        : "Repositioning"
-                      : t.specialty}
+                    {t.members.length} elves · {crewStatus(state, t).label} ·{" "}
+                    {t.specialty}
                   </span>
                 </div>
                 <i
-                  className={
-                    "availability " +
-                    (teamAvailable(state, t.id) ? "available" : "")
-                  }
+                  className={"availability " + crewStatus(state, t).key}
+                  aria-label={crewStatus(state, t).label}
                 />
               </button>
             ))}

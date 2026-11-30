@@ -11,6 +11,8 @@ import { stateSchema, type Scenario, type Command } from "../../shared/schema";
 export type View =
   "overview" | "control" | "intelligence" | "history" | "headquarters";
 const KEY = "elfos.scenario.v1";
+const SPEED_KEY = "elfos.speed.v1";
+let restoreWarning: string | null = null;
 async function post(url: string, payload: unknown) {
   let response: Response;
   try {
@@ -36,13 +38,38 @@ async function post(url: string, payload: unknown) {
 
 function restore(): Scenario {
   try {
-    const parsed = stateSchema.parse(
-      JSON.parse(localStorage.getItem(KEY) || "null"),
-    );
+    const saved = localStorage.getItem(KEY);
+    if (!saved) return initialScenario();
+    const parsed = stateSchema.parse(JSON.parse(saved));
     assertScenario(parsed);
+    const baseline = initialScenario();
+    for (const group of [
+      "nodes",
+      "roads",
+      "teams",
+      "missions",
+      "batches",
+    ] as const)
+      if (
+        baseline[group].some(
+          (item) =>
+            !parsed[group].some((savedItem) => savedItem.id === item.id),
+        )
+      )
+        throw new Error("Incompatible saved world");
     return parsed;
   } catch {
+    restoreWarning =
+      "The saved scenario could not be restored. A fresh Christmas Eve is open; reset or make a change to save this world.";
     return initialScenario();
+  }
+}
+function restoreSpeed() {
+  try {
+    const value = Number(localStorage.getItem(SPEED_KEY));
+    return [1, 4, 10].includes(value) ? value : 1;
+  } catch {
+    return 1;
   }
 }
 const seed = restore();
@@ -78,8 +105,8 @@ export const useWorld = create<Store>((set, get) => ({
   selectedCrew: "comet",
   busy: false,
   playing: false,
-  speed: 1,
-  toast: null,
+  speed: restoreSpeed(),
+  toast: restoreWarning ? { message: restoreWarning, error: true } : null,
   frames: [structuredClone(seed)],
   replay: null,
   navigate: (view, missionId) => {
@@ -95,7 +122,13 @@ export const useWorld = create<Store>((set, get) => ({
     window.location.hash = view;
   },
   setPlaying: (playing) => set({ playing }),
-  setSpeed: (speed) => set({ speed }),
+  setSpeed: (speed) => {
+    if (![1, 4, 10].includes(speed)) return;
+    set({ speed });
+    try {
+      localStorage.setItem(SPEED_KEY, String(speed));
+    } catch {}
+  },
   setReplay: (replay) => set({ replay, playing: false }),
   notify: (message, error = false) => {
     set({ toast: { message, error } });
@@ -140,11 +173,11 @@ export const useWorld = create<Store>((set, get) => ({
             command.type === "dispatch"
               ? "Mission dispatched. A little wonder is on its way."
               : command.type === "route"
-                ? "Recovery plan approved. Ready for crew assignment."
+                ? "Recovery plan approved. Review crew and cargo readiness."
                 : command.type === "assign"
-                  ? "Crew assigned. Your mission is ready for clearance."
+                  ? "Crew assigned. Review route approval and cargo before dispatch."
                   : command.type === "resolve"
-                    ? "Incident resolved. Road conditions updated."
+                    ? "Incident resolved. Review affected routes before departure."
                     : command.type === "create"
                       ? "Mission created. Gifts allocated; dispatch when ready."
                       : command.type === "cancel"

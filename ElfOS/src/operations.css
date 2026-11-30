@@ -256,6 +256,65 @@
   font-size: 10px;
   font-weight: 650;
 }
+.status-unavailable,
+.status-holding {
+  color: #923737;
+}
+.status-label.status-unavailable,
+.status-label.status-holding {
+  background: #faeae3;
+}
+.availability.unavailable,
+.availability.holding {
+  background: #ac4545;
+}
+.live-dot.crew-dot-unavailable,
+.live-dot.crew-dot-holding {
+  background: #ac4545;
+}
+.live-dot.crew-dot-assigned,
+.live-dot.crew-dot-repositioning {
+  background: #94643d;
+}
+.availability.assigned,
+.availability.repositioning,
+.availability.delivering {
+  background: #94643d;
+}
+.delivery-estimate {
+  margin-top: 16px;
+  padding: 12px 0;
+  border-top: 1px solid #cdd5c4;
+}
+.delivery-estimate .mission-eta {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.delivery-estimate p {
+  margin: 7px 0;
+  line-height: 1.6;
+}
+.comparison-proposed.unsafe-plan {
+  background: #faeae3;
+  color: #923737;
+}
+.route-choice button.unsafe-reference {
+  background: #faeae3;
+  color: #923737;
+  border-color: #ac4545;
+}
+.route-choice button.unsafe-reference small {
+  color: #923737;
+}
+.exposure-row.severity-safe i {
+  background: #2e7558;
+}
+.exposure-row.severity-warning i {
+  background: #94643d;
+}
+.exposure-row.severity-danger i {
+  background: #ac4545;
+}
 .crew-portraits {
   display: flex;
   margin: 22px 0 12px;

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ArrowRight, Check, RefreshCw, Globe2 } from "lucide-react";
 import { useWorld } from "../state/store";
 import type { GlobalPlan } from "../../shared/engine";
-import { statistics, timeLabel } from "../../shared/engine";
+import { statistics, timeLabel, plural } from "../../shared/engine";
 import { WorldMap } from "./WorldMap";
 export function GlobalOptimizer() {
   const { state, plan, command, busy, setPlaying, notify, navigate } =
@@ -68,7 +68,7 @@ export function GlobalOptimizer() {
           <b>{stats.active}</b> delivering
         </span>
         <span>
-          <b>{stats.available}</b> crews free
+          <b>{stats.available}</b> {plural(stats.available, "crew")} free
         </span>
         <span>
           <b>{stats.repositioning}</b> repositioning
@@ -85,19 +85,30 @@ export function GlobalOptimizer() {
                 ESTIMATED OUTCOMES · {timeLabel(preview.at)} NST
               </span>
               <h3>
-                {proposals.length} mission plans · {preview.gifts} gifts to
-                carry
+                {proposals.length} {plural(proposals.length, "mission plan")} ·{" "}
+                {preview.gifts} gifts to carry
               </h3>
               <p>
                 {preview.assigned} / {state.teams.length} crews committed in the
                 proposed plan. {preview.rows.filter((r) => !r.feasible).length}{" "}
-                unresolved constraints.
+                unresolved{" "}
+                {plural(
+                  preview.rows.filter((r) => !r.feasible).length,
+                  "constraint",
+                )}
+                .
               </p>
             </div>
             <span className="status-label">
               {stale ? "Preview out of date" : "Ready for review"}
             </span>
           </div>
+          {!preview.rows.length && (
+            <p className="form-note">
+              No unfinished deliveries remain. Review completed journeys in
+              Operations Log.
+            </p>
+          )}
           {stale && (
             <p className="form-note" role="status">
               The world changed after this preview. Recalculate to review
@@ -200,7 +211,9 @@ export function GlobalOptimizer() {
             <p>
               Applying approves routes and reserves crews. Repositioning starts
               immediately. Dispatch deliveries in Sleigh Control after crew
-              arrival and quality checks. Gifts count only on arrival.
+              arrival and quality checks. Gifts count only on arrival. Planning
+              reserves stock in deadline order; physical cargo is consumed only
+              at dispatch. A different dispatch order changes these estimates.
             </p>
             <button
               className="button button-primary"

@@ -61,6 +61,8 @@ export const missionSchema = z.object({
   segmentElapsed: num,
   segmentDuration: num,
   confirmed: z.boolean(),
+  // Optional for v1 saves made before mandatory-review tracking existed.
+  reviewRequired: z.boolean().optional(),
   priority: prioritySchema,
   completedAt: num.nullable(),
   completionDeadline: num.optional(),

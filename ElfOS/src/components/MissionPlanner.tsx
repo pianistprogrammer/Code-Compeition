@@ -7,7 +7,9 @@ import {
   statistics,
   teamAvailable,
   timeLabel,
+  deliveryProjection,
 } from "../../shared/engine";
+import { DeliveryEstimate } from "./DeliveryEstimate";
 import type { MissionDraft } from "../../shared/schema";
 import { Modal } from "./Modal";
 export function MissionPlanner({ onClose }: { onClose: () => void }) {
@@ -23,6 +25,7 @@ export function MissionPlanner({ onClose }: { onClose: () => void }) {
     teamId: null,
   });
   const [error, setError] = useState("");
+  const [giftInput, setGiftInput] = useState("40");
   const path = findRoute(
     state,
     draft.origin,
@@ -31,6 +34,19 @@ export function MissionPlanner({ onClose }: { onClose: () => void }) {
     true,
   );
   const metrics = path && routeMetrics(state, path, draft.deadline);
+  const estimate =
+    path &&
+    deliveryProjection(state, {
+      ...draft,
+      id: "preview",
+      node: draft.origin,
+      route: path,
+      status: "planned",
+      confirmed: true,
+      completedAt: null,
+      segmentElapsed: 0,
+      segmentDuration: 0,
+    });
   const candidates = state.teams.filter(
     (t) => teamAvailable(state, t.id) && t.node === draft.origin,
   );
@@ -58,6 +74,11 @@ export function MissionPlanner({ onClose }: { onClose: () => void }) {
         : null,
     draft.deadline <= state.clock
       ? "Choose a deadline after the current North Pole time."
+      : null,
+    estimate &&
+    (estimate.productionWait === null ||
+      (metrics && metrics.buffer < estimate.productionWait))
+      ? "Production waiting plus travel exceeds this deadline. Choose a later delivery window."
       : null,
     draft.teamId && !candidates.some((t) => t.id === draft.teamId)
       ? "That crew is no longer available at the origin. Choose another crew or assign later."
@@ -170,8 +191,15 @@ export function MissionPlanner({ onClose }: { onClose: () => void }) {
               required
               min={1}
               max={Math.max(1, stock.unallocated)}
-              value={draft.gifts}
-              onChange={(e) => field("gifts", Number(e.target.value))}
+              value={giftInput}
+              onChange={(e) => {
+                const value = e.target.value.replace(/^0+(?=\d)/, "");
+                setGiftInput(value);
+                field("gifts", value === "" ? 0 : Number(value));
+              }}
+              onBlur={() =>
+                setGiftInput(giftInput === "" ? "" : String(draft.gifts))
+              }
             />
           </label>
           <label>
@@ -233,7 +261,7 @@ export function MissionPlanner({ onClose }: { onClose: () => void }) {
                     metrics.exposure +
                     "/100 exposure · " +
                     metrics.buffer +
-                    " min deadline margin"
+                    " min travel-only deadline margin"
                   : "No safe route available"}
             </strong>
             <p>
@@ -247,6 +275,7 @@ export function MissionPlanner({ onClose }: { onClose: () => void }) {
             </small>
           </div>
         </div>
+        {estimate && <DeliveryEstimate estimate={estimate} />}
         <p className="small muted">
           Only available crews at the origin can be reserved. Crews already
           delivering, assigned, unavailable or repositioning are excluded.

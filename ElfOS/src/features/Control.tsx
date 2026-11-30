@@ -20,6 +20,7 @@ import {
 import { useWorld } from "../state/store";
 import { WorldMap } from "../components/WorldMap";
 import { DeliveryImpact } from "../components/DeliveryImpact";
+import { DeliveryEstimate } from "../components/DeliveryEstimate";
 import { MissionPlanner } from "../components/MissionPlanner";
 import { Modal } from "../components/Modal";
 import { Star } from "../components/Brand";
@@ -30,6 +31,9 @@ import {
   teamAvailable,
   timeLabel,
   statistics,
+  cargoReady,
+  deliveryProjection,
+  missionCrewState,
   type RouteOption,
 } from "../../shared/engine";
 export function Control({ onCrisis }: { onCrisis: () => void }) {
@@ -71,18 +75,8 @@ export function Control({ onCrisis }: { onCrisis: () => void }) {
     team && candidates.some((t) => t.id === team)
       ? team
       : candidates[0]?.id || "";
-  const supplyReady =
-    mission.status !== "planned" ||
-    state.missions
-      .filter(
-        (m) =>
-          m.id !== mission.id &&
-          m.status !== "planned" &&
-          m.status !== "cancelled",
-      )
-      .reduce((n, m) => n + m.gifts, 0) +
-      mission.gifts <=
-      statistics(state).productionReady;
+  const supplyReady = cargoReady(state, mission);
+  const estimate = deliveryProjection(state, mission);
   const dispatchSteps = [
     {
       done: mission.confirmed && metric.feasible && metric.exposure < 65,
@@ -328,6 +322,7 @@ export function Control({ onCrisis }: { onCrisis: () => void }) {
                   className="button button-primary full"
                   disabled={
                     busy ||
+                    state.clock >= 1440 ||
                     !editable ||
                     !supplyReady ||
                     !mission.confirmed ||
@@ -349,14 +344,20 @@ export function Control({ onCrisis }: { onCrisis: () => void }) {
                       : "Dispatch mission"}
                 </button>
                 <span>
-                  {mission.status === "enroute"
-                    ? "Use the simulation clock to follow the journey."
-                    : dispatchSteps.find((step) => !step.done)?.label ===
-                        "Gifts quality checked"
-                      ? "Advance workshop production: more quality-checked gifts are needed."
-                      : dispatchSteps.every((step) => step.done)
-                        ? "All checks complete. Ready for departure clearance."
-                        : "Approve a safe route and assign a crew to dispatch."}
+                  {state.clock >= 1440
+                    ? "Christmas Eve has ended. Reset the scenario to begin another night."
+                    : mission.status === "enroute"
+                      ? "Use the simulation clock to follow the journey."
+                      : dispatchSteps.find((step) => !step.done)?.label ===
+                          "Gifts quality checked"
+                        ? "Advance workshop production: more quality-checked gifts are needed."
+                        : dispatchSteps.every((step) => step.done)
+                          ? "All checks complete. Ready for departure clearance."
+                          : mission.teamId &&
+                              !teamAvailable(state, mission.teamId, mission)
+                            ? missionCrewState(state, mission) +
+                              ". Review crew operations in Headquarters."
+                            : "Approve a safe route and assign a crew to dispatch."}
                 </span>
               </div>
               {issue && (
@@ -369,9 +370,9 @@ export function Control({ onCrisis }: { onCrisis: () => void }) {
                         ? "A road closure affects this plan. Review a new approach."
                         : metric.exposure >= 45
                           ? "A goblin patrol is active on this route. North Star has assessed safer approaches."
-                          : metric.buffer < 0
+                          : estimate.buffer !== null && estimate.buffer < 0
                             ? "The current arrival estimate is outside the delivery window."
-                            : "Review available crews and route conditions."}
+                            : "Review route approval and crew readiness before departure."}
                     </p>
                   </div>
                 </div>
@@ -443,7 +444,15 @@ export function Control({ onCrisis }: { onCrisis: () => void }) {
                 </div>
                 {mission.teamId && (
                   <p className="assigned-crew">
-                    <span className="live-dot" />
+                    <span
+                      className={
+                        "live-dot crew-dot-" +
+                        crewStatus(
+                          state,
+                          state.teams.find((t) => t.id === mission.teamId)!,
+                        ).key
+                      }
+                    />
                     {state.teams.find((t) => t.id === mission.teamId)?.name}
                     <small>
                       {
@@ -520,14 +529,14 @@ export function Control({ onCrisis }: { onCrisis: () => void }) {
                   Crews must be available at the mission’s current checkpoint.
                 </p>
               </div>
-              <div className="mission-eta">
-                <span>Estimated arrival</span>
-                <strong>
-                  {metric.feasible
-                    ? timeLabel(state.clock + metric.minutes) + " NST"
-                    : "Route unavailable"}
-                </strong>
-              </div>
+              <DeliveryEstimate estimate={estimate} />
+              {mission.status === "planned" && (
+                <p className="small muted">
+                  Quality-checked stock is shared and consumed at dispatch. This
+                  estimate uses currently free stock; the fleet preview
+                  additionally reserves stock for earlier-priority missions.
+                </p>
+              )}
             </>
           )}
         </aside>
@@ -578,8 +587,8 @@ export function Control({ onCrisis }: { onCrisis: () => void }) {
               <ShieldAlert />
               <h3>No feasible route</h3>
               <p>
-                All roads to this destination are blocked. Resolve a roadblock
-                in the incident center and recalculate.
+                No connected approach was found. Review road access in the
+                incident center and recalculate.
               </p>
             </div>
           ) : (
@@ -587,8 +596,11 @@ export function Control({ onCrisis }: { onCrisis: () => void }) {
               <div className="route-choice">
                 {preview.map((o, i) => (
                   <button
-                    key={o.priority}
-                    className={choice === i ? "selected" : ""}
+                    key={o.path.join("/")}
+                    className={
+                      (choice === i ? "selected " : "") +
+                      (o.metrics.exposure >= 65 ? "unsafe-reference" : "")
+                    }
                     aria-pressed={choice === i}
                     onClick={() => setChoice(i)}
                   >
@@ -609,6 +621,9 @@ export function Control({ onCrisis }: { onCrisis: () => void }) {
                     <small>
                       {o.metrics.minutes} min · {o.metrics.exposure}/100
                       exposure
+                      {o.metrics.exposure >= 65
+                        ? " · Unsafe reference only"
+                        : ""}
                     </small>
                     {choice === i && <Check size={16} />}
                   </button>
@@ -649,19 +664,26 @@ export function Control({ onCrisis }: { onCrisis: () => void }) {
                       <dd>{metric.exposure}/100</dd>
                     </div>
                     <div>
-                      <dt>Deadline buffer</dt>
+                      <dt>Travel-only deadline buffer</dt>
                       <dd>{metric.buffer} min</dd>
                     </div>
                   </dl>
                 </div>
-                <div className="comparison-proposed">
+                <div
+                  className={
+                    "comparison-proposed " +
+                    (proposed!.exposure >= 65 ? "unsafe-plan" : "")
+                  }
+                >
                   <span className="eyebrow">
                     <Star size={12} /> PROPOSED PLAN · ESTIMATE
                   </span>
                   <h3>
-                    {option!.priority === "safest"
-                      ? "A little longer. A lot safer."
-                      : "Make every minute count."}
+                    {proposed!.exposure >= 65
+                      ? "Unsafe — choose another approach"
+                      : option!.priority === "safest"
+                        ? "A little longer. A lot safer."
+                        : "Make every minute count."}
                   </h3>
                   <div className="comparison-route">
                     {option!.path
@@ -690,17 +712,24 @@ export function Control({ onCrisis }: { onCrisis: () => void }) {
                       </dd>
                     </div>
                     <div>
-                      <dt>Deadline buffer</dt>
+                      <dt>Travel-only deadline buffer</dt>
                       <dd className={proposed!.buffer < 0 ? "text-danger" : ""}>
                         {proposed!.buffer} min{" "}
                         <small>
-                          {proposed!.buffer >= 0 ? "On time" : "Late arrival"}
+                          {proposed!.exposure >= 65
+                            ? "Cannot dispatch"
+                            : "Before prerequisites"}
                         </small>
                       </dd>
                     </div>
                   </dl>
                 </div>
               </div>
+              <DeliveryEstimate
+                estimate={deliveryProjection(state, mission, {
+                  path: option!.path,
+                })}
+              />
               <div className="whatif-summary">
                 <Gift size={17} />
                 <span>
@@ -728,7 +757,9 @@ export function Control({ onCrisis }: { onCrisis: () => void }) {
                 </button>
                 <button
                   className="button button-primary"
-                  disabled={busy || !proposed!.feasible}
+                  disabled={
+                    busy || !proposed!.feasible || proposed!.exposure >= 65
+                  }
                   onClick={async () => {
                     if (
                       await command({

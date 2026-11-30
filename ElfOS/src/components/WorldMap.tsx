@@ -10,7 +10,7 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import type { Scenario } from "../../shared/schema";
-import { effectiveRoad, missionIssue } from "../../shared/engine";
+import { effectiveRoad, missionIssue, routeMetrics } from "../../shared/engine";
 export function WorldMap({
   state,
   selected,
@@ -419,7 +419,14 @@ export function WorldMap({
               <path
                 d={path(mission.route)}
                 fill="none"
-                stroke={missionIssue(state, mission) ? "#b2875c" : "#2e7558"}
+                stroke={
+                  !mission.confirmed || missionIssue(state, mission)
+                    ? "#94643d"
+                    : "#2e7558"
+                }
+                data-route-state={
+                  mission.confirmed ? "approved" : "awaiting-review"
+                }
                 strokeWidth="4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -442,7 +449,13 @@ export function WorldMap({
               <path
                 d={path(alternative)}
                 fill="none"
-                stroke="#247456"
+                stroke={
+                  routeMetrics(state, alternative).exposure >= 65
+                    ? "#ac4545"
+                    : routeMetrics(state, alternative).exposure >= 45
+                      ? "#94643d"
+                      : "#247456"
+                }
                 strokeWidth="4"
                 strokeLinejoin="round"
                 pointerEvents="none"
@@ -606,8 +619,17 @@ export function WorldMap({
         </span>
         {layers.routes && alternative && (
           <span>
-            <i className="legend-line alternate" />
-            Proposed route
+            <i
+              className="legend-line alternate"
+              style={
+                routeMetrics(state, alternative).exposure >= 65
+                  ? { borderColor: "#ac4545" }
+                  : undefined
+              }
+            />
+            {routeMetrics(state, alternative).exposure >= 65
+              ? "Unsafe reference"
+              : "Proposed route"}
           </span>
         )}
       </div>

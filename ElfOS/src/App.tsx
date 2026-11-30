@@ -32,7 +32,12 @@ import {
   useReducedMotion,
 } from "motion/react";
 import { useWorld, type View } from "./state/store";
-import { timeLabel, recommendations, statistics } from "../shared/engine";
+import {
+  timeLabel,
+  recommendations,
+  statistics,
+  plural,
+} from "../shared/engine";
 import { Brand, Star } from "./components/Brand";
 import { Modal } from "./components/Modal";
 import { CrisisDialog } from "./components/CrisisDialog";
@@ -104,6 +109,22 @@ export default function App() {
   const count = recommendations(state).filter(
     (r) => r.priority !== "ready",
   ).length;
+  const stats = statistics(state);
+  const matchMission = (m: (typeof state.missions)[number]) =>
+    (
+      m.id +
+      " " +
+      m.name +
+      " " +
+      state.nodes.find((n) => n.id === m.destination)?.name
+    )
+      .toLowerCase()
+      .includes(query.toLowerCase());
+  const matchingPages = nav.filter((n) =>
+    n.label.toLowerCase().includes(query.toLowerCase()),
+  );
+  const matchingMissions = state.missions.filter(matchMission);
+  const incidentMatch = "simulate an incident".includes(query.toLowerCase());
   useEffect(() => {
     if (!playing || replay !== null) return;
     const timer = setInterval(() => {
@@ -190,7 +211,9 @@ export default function App() {
           </nav>
           <div className="sidebar-watch">
             <span className="eyebrow">TONIGHT’S WATCH</span>
-            <strong>{statistics(state).available} crews ready.</strong>
+            <strong>
+              {stats.available} {plural(stats.available, "crew")} ready.
+            </strong>
             <p>
               {statistics(state).repositioning} repositioning ·{" "}
               {statistics(state).active} deliveries in transit
@@ -252,11 +275,15 @@ export default function App() {
             </button>
             <div className="night-phase">
               <span>
-                {state.clock < 1200
-                  ? "First light of delivery"
-                  : state.clock < 1380
-                    ? "The midnight approach"
-                    : "Final delivery window"}
+                {stats.complete
+                  ? "Every planned wish delivered"
+                  : state.clock >= 1380
+                    ? "Final delivery window"
+                    : state.clock >= 1200
+                      ? "The midnight approach"
+                      : stats.delivered > 740
+                        ? "Deliveries finding their homes"
+                        : "First light of delivery"}
               </span>
               <strong>
                 {count} {count === 1 ? "alert" : "alerts"}
@@ -302,7 +329,10 @@ export default function App() {
                 <span>Search anything</span>
                 <kbd>⌘ K</kbd>
               </button>
-              <span className="topbar-weather">
+              <span
+                className="topbar-weather"
+                title="Fictional polar-night setting; not a live weather feed"
+              >
                 <Moon size={15} />
                 <span>−12° · Polar night</span>
               </span>
@@ -403,67 +433,59 @@ export default function App() {
               <input
                 autoFocus
                 aria-label="Search commands and missions"
-                placeholder="Search missions, places, or actions…"
+                placeholder="Search missions, destinations, workspaces or incidents…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
               <kbd>ESC</kbd>
             </label>
             <div className="palette-results">
-              {nav
-                .filter((n) =>
-                  n.label.toLowerCase().includes(query.toLowerCase()),
-                )
-                .map((n) => (
-                  <button
-                    key={n.id}
-                    onClick={() => {
-                      navigate(n.id);
-                      setDialog(null);
-                    }}
-                  >
-                    <n.icon size={18} />
-                    <span>{n.label}</span>
-                    <ArrowUpRight size={15} />
-                  </button>
-                ))}
-              {state.missions
-                .filter((m) =>
-                  (
-                    m.id +
-                    " " +
-                    m.name +
-                    " " +
-                    state.nodes.find((n) => n.id === m.destination)?.name
-                  )
-                    .toLowerCase()
-                    .includes(query.toLowerCase()),
-                )
-                .map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => {
-                      navigate("control", m.id);
-                      setDialog(null);
-                    }}
-                  >
-                    <Navigation size={18} />
-                    <span>
-                      {m.name}
-                      <small>
-                        {m.id} · {m.gifts} gifts
-                      </small>
-                    </span>
-                    <ArrowUpRight size={15} />
-                  </button>
-                ))}
-              {!query && (
-                <button onClick={() => setDialog("crisis")}>
+              {matchingPages.map((n) => (
+                <button
+                  key={n.id}
+                  onClick={() => {
+                    navigate(n.id);
+                    setDialog(null);
+                  }}
+                >
+                  <n.icon size={18} />
+                  <span>{n.label}</span>
+                  <ArrowUpRight size={15} />
+                </button>
+              ))}
+              {matchingMissions.map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => {
+                    navigate("control", m.id);
+                    setDialog(null);
+                  }}
+                >
+                  <Navigation size={18} />
+                  <span>
+                    {m.name}
+                    <small>
+                      {m.id} · {m.gifts} gifts
+                    </small>
+                  </span>
+                  <ArrowUpRight size={15} />
+                </button>
+              ))}
+              {incidentMatch && (
+                <button onClick={openCrisis}>
                   <ShieldAlert size={18} />
                   <span>Simulate an incident</span>
                   <ArrowUpRight size={15} />
                 </button>
               )}
+              {!matchingPages.length &&
+                !matchingMissions.length &&
+                !incidentMatch && (
+                  <p className="form-note" role="status">
+                    No matching mission, destination or workspace. Try a mission
+                    ID or a shorter search.
+                  </p>
+                )}
             </div>
           </Modal>
         )}

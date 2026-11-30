@@ -286,6 +286,15 @@ describe("Recorded delivery impact", () => {
   });
   it("retains the first plan across approvals, without inventing historical records", () => {
     let s = prepared();
+    expect(() =>
+      execute(s, {
+        type: "route",
+        missionId: "SL-021",
+        path: findRoute(s, "hq", "bell", "fastest")!,
+        priority: "fastest",
+      }),
+    ).toThrow("unsafe");
+    s = execute(s, { type: "resolve", incidentId: "I-001" });
     s = execute(s, {
       type: "route",
       missionId: "SL-021",
@@ -293,7 +302,7 @@ describe("Recorded delivery impact", () => {
       priority: "fastest",
     });
     expect(main(s).record?.original.exposure).toBe(76);
-    expect(main(s).record?.approved.exposure).toBe(76);
+    expect(main(s).record?.approved.exposure).toBeLessThan(65);
     expect(s.missions.find((m) => m.id === "SL-019")?.record).toBeUndefined();
   });
   it("adds and removes an ambush using actual road exposure", () => {

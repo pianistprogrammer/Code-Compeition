@@ -4,7 +4,7 @@ import { useWorld } from "../state/store";
 import { missionMetrics } from "../../shared/engine";
 export function GuidedRescue() {
   const [open, setOpen] = useState(false);
-  const { state, view, navigate, command, busy } = useWorld();
+  const { state, view, navigate, command, busy, replay } = useWorld();
   const m = state.missions.find((m) => m.id === "SL-021")!;
   const stage =
     m.status === "completed"
@@ -98,7 +98,13 @@ export function GuidedRescue() {
           <div>
             <span className="eyebrow">OPTIONAL FIELD GUIDE</span>
             <h2>{steps[stage][0]}</h2>
-            <p>{steps[stage][1]}</p>
+            <p>
+              {m.status === "cancelled"
+                ? "Bellhaven was cancelled in this scenario. Reset the demo to begin the guided rescue again."
+                : replay !== null && stage === 5
+                  ? "Replay is read only. Return to current in Operations Log before advancing the live mission."
+                  : steps[stage][1]}
+            </p>
             <div
               className="guide-progress"
               aria-label={"Step " + (stage + 1) + " of 8"}
@@ -108,7 +114,11 @@ export function GuidedRescue() {
               ))}
             </div>
           </div>
-          <button className="text-button" disabled={busy} onClick={action}>
+          <button
+            className="text-button"
+            disabled={busy || (stage === 5 && replay !== null)}
+            onClick={action}
+          >
             {steps[stage][2]} <ArrowRight size={14} />
           </button>
           <button

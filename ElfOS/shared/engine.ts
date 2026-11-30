@@ -159,27 +159,199 @@ export function findRoute(
   return null;
 }
 export function alternatives(s: Scenario, m: Mission): RouteOption[] {
-  return (["fastest", "safest", "balanced"] as Priority[])
-    .flatMap((priority) => {
-      const path = findRoute(s, m.node, m.destination, priority);
-      return path
-        ? [{ priority, path, metrics: routeMetrics(s, path, m.deadline) }]
-        : [];
-    })
+  return [false, true]
+    .flatMap((safeOnly) =>
+      (["fastest", "safest", "balanced"] as Priority[]).flatMap((priority) => {
+        const start = m.segmentElapsed > 0 ? m.route[1] : m.node;
+        const path = findRoute(s, start, m.destination, priority, safeOnly);
+        const checkpointWait =
+          m.segmentElapsed > 0 ? m.segmentDuration - m.segmentElapsed : 0;
+        const metrics = path && routeMetrics(s, path, m.deadline);
+        return path
+          ? [
+              {
+                priority,
+                path,
+                metrics: {
+                  ...metrics!,
+                  minutes: metrics!.minutes + checkpointWait,
+                  buffer: metrics!.buffer - checkpointWait,
+                },
+              },
+            ]
+          : [];
+      }),
+    )
     .filter(
       (option, index, all) =>
         all.findIndex((o) => o.path.join("/") === option.path.join("/")) ===
         index,
     );
 }
+export const plural = (
+  count: number,
+  singular: string,
+  pluralForm = singular + "s",
+) => (count === 1 ? singular : pluralForm);
+export function crewOperational(s: Scenario, t: Team) {
+  return (
+    t.available &&
+    !s.incidents.some(
+      (i) => !i.resolved && i.kind === "unavailable" && i.teamId === t.id,
+    )
+  );
+}
+/** Physical cargo is consumed at dispatch, never by a soft planning reservation. */
+export function cargoLedger(s: Scenario) {
+  const ready = s.batches.reduce((n, b) => n + b.ready, 0);
+  const committed = s.missions
+    .filter((m) => ["enroute", "holding", "completed"].includes(m.status))
+    .reduce((n, m) => n + m.gifts, 0);
+  return { ready, committed, available: ready - committed };
+}
+export function cargoReady(s: Scenario, m: Mission) {
+  return m.status !== "planned" || cargoLedger(s).available >= m.gifts;
+}
+export function needsReview(s: Scenario, m: Mission) {
+  if (m.confirmed || ["completed", "cancelled"].includes(m.status))
+    return false;
+  return (
+    m.reviewRequired ??
+    (m.status === "holding" ||
+      !!m.record ||
+      s.incidents.some(
+        (i) =>
+          i.id !== "I-001" &&
+          (i.missionId === m.id ||
+            (i.roadId !== null &&
+              m.route.some(
+                (node, index) =>
+                  index < m.route.length - 1 &&
+                  roadBetween(s, node, m.route[index + 1])?.id === i.roadId,
+              ))),
+      ))
+  );
+}
+export function crewMovementReady(s: Scenario, t: Team) {
+  const p = t.reposition;
+  if (!p) return crewOperational(s, t);
+  const metrics = crewRouteMetrics(
+    s,
+    t,
+    p.segmentElapsed > 0 ? p.route.slice(1) : p.route,
+  );
+  return (
+    crewOperational(s, t) &&
+    p.status !== "holding" &&
+    metrics.feasible &&
+    metrics.exposure < 65
+  );
+}
+export function missionCrewState(s: Scenario, m: Mission) {
+  const t = s.teams.find((t) => t.id === m.teamId);
+  if (!t) return "No crew assigned";
+  if (!crewOperational(s, t)) return "Assigned crew unavailable";
+  if (t.reposition)
+    return crewMovementReady(s, t)
+      ? "Reserved crew repositioning to checkpoint"
+      : "Reserved crew needs repositioning clearance";
+  if (t.node !== m.node) return "Assigned crew awaiting arrival at checkpoint";
+  return m.status === "enroute" ? "Crew delivering" : "Crew ready for dispatch";
+}
+/** Shared conditional timeline. Fleet planning supplies its cumulative soft stock claim. */
+export function deliveryProjection(
+  s: Scenario,
+  m: Mission,
+  options: {
+    path?: string[];
+    crew?: Team;
+    stockNeeded?: number;
+    repositionMinutes?: number;
+  } = {},
+) {
+  const metrics = options.path
+    ? routeMetrics(s, options.path, m.deadline)
+    : missionMetrics(s, m);
+  const crew = options.crew ?? s.teams.find((t) => t.id === m.teamId);
+  const blockers: string[] = [],
+    conditions: string[] = [];
+  if (!metrics.feasible) blockers.push("Route disconnected or blocked");
+  else if (metrics.exposure >= 65)
+    blockers.push("Route exceeds the safety limit");
+  const wait =
+    m.status === "planned"
+      ? readyWait(s, options.stockNeeded ?? cargoLedger(s).committed + m.gifts)
+      : 0;
+  if (wait > 1440 - s.clock)
+    blockers.push("Production cannot supply this cargo before midnight");
+  let crewWait =
+    options.repositionMinutes ??
+    (crew?.reposition ? crewTravelMinutes(s, crew) : 0);
+  if (crew) {
+    if (!crewOperational(s, crew)) blockers.push("Assigned crew unavailable");
+    else if (crew.reposition && !crewMovementReady(s, crew))
+      blockers.push("Crew repositioning requires clearance");
+    else if (
+      !crew.reposition &&
+      crew.node !== m.node &&
+      options.repositionMinutes === undefined
+    )
+      blockers.push("Crew is not at the departure checkpoint");
+    if (crew.missionId && crew.missionId !== m.id)
+      blockers.push("Crew committed to another mission");
+  } else if (s.teams.some((t) => teamAvailable(s, t.id, m)))
+    conditions.push("Assign an available crew at this checkpoint");
+  else {
+    blockers.push("No crew ready at this checkpoint; review fleet planning");
+    crewWait = 0;
+  }
+  if (!m.confirmed || options.path)
+    conditions.push(
+      m.segmentElapsed > 0
+        ? "Approve recovery at the next checkpoint"
+        : "Approve the route before dispatch",
+    );
+  if (m.status === "holding")
+    conditions.push("Resume the mission after clearance");
+  const delay = Math.max(wait, crewWait);
+  const checkpointWait =
+    options.path && m.segmentElapsed > 0
+      ? m.segmentDuration - m.segmentElapsed
+      : 0;
+  const departure = blockers.length
+    ? null
+    : s.clock + Math.max(delay, checkpointWait);
+  const arrival = departure === null ? null : departure + metrics.minutes;
+  return {
+    travelMinutes: metrics.minutes,
+    productionWait: wait > 1440 - s.clock ? null : wait,
+    crewWait,
+    checkpointWait,
+    departure,
+    arrival,
+    buffer: arrival === null ? null : m.deadline - arrival,
+    blockers,
+    conditions,
+  };
+}
 export function missionIssue(s: Scenario, m: Mission): string | null {
   if (m.status === "completed" || m.status === "cancelled") return null;
   const metric = missionMetrics(s, m);
   if (!metric.feasible) return "Road closed on planned route";
-  if (m.teamId && !teamAvailable(s, m.teamId, m))
-    return "Assigned crew unavailable";
+  const crew = s.teams.find((t) => t.id === m.teamId);
+  if (crew && !crewOperational(s, crew)) return "Assigned crew unavailable";
+  if (crew?.reposition && !crewMovementReady(s, crew))
+    return "Crew repositioning requires clearance";
+  if (crew && !crew.reposition && crew.node !== m.node)
+    return "Assigned crew awaiting arrival at checkpoint";
   if (metric.buffer < 0) return "Projected arrival after deadline";
   if (metric.exposure >= 45) return "Goblin exposure on planned route";
+  if (needsReview(s, m)) return "Route approval requires review";
+  const projection = deliveryProjection(s, m);
+  if (projection.buffer !== null && projection.buffer < 0)
+    return "Projected arrival after deadline";
+  if (projection.productionWait === null)
+    return "Production cannot meet this delivery";
   if (m.status === "holding") return "Awaiting recovery clearance";
   return null;
 }
@@ -199,28 +371,49 @@ export function recommendations(s: Scenario): Recommendation[] {
       const metrics = missionMetrics(s, m),
         issue = missionIssue(s, m);
       if (!issue && m.status === "enroute") return [];
-      const options = alternatives(s, m);
-      const viable = options.filter((o) => o.metrics.buffer >= 0);
+      const options = alternatives(s, m).filter(
+        (o) => o.metrics.feasible && o.metrics.exposure < 65,
+      );
+      const buffer = (o: RouteOption) =>
+        deliveryProjection(s, m, { path: o.path }).buffer ?? o.metrics.buffer;
+      const viable = options.filter((o) => buffer(o) >= 0);
       const route =
         (viable.length ? viable : options).sort(
           (a, b) =>
             a.metrics.exposure +
-              Math.max(0, -a.metrics.buffer) * 8 -
-              (b.metrics.exposure + Math.max(0, -b.metrics.buffer) * 8) ||
+              Math.max(0, -buffer(a)) * 8 -
+              (b.metrics.exposure + Math.max(0, -buffer(b)) * 8) ||
             a.metrics.minutes - b.metrics.minutes,
         )[0] ?? null;
       const team = s.teams.find((t) => teamAvailable(s, t.id, m));
+      const projection =
+        route && deliveryProjection(s, m, { path: route.path });
       let reason = route
         ? "A " +
           route.metrics.minutes +
           "-minute route with " +
           route.metrics.exposure +
           "/100 peak exposure. " +
-          (route.metrics.buffer >= 0
-            ? route.metrics.buffer + " minutes before the deadline."
-            : Math.abs(route.metrics.buffer) +
-              " minutes after the deadline; consider lifting the incident.")
-        : "All approaches are closed. Resolve a roadblock to restore access.";
+          (projection!.buffer !== null
+            ? projection!.buffer >= 0
+              ? projection!.buffer + " minutes before the deadline."
+              : Math.abs(projection!.buffer) +
+                " minutes after the deadline. Review the deadline, production wait and crew travel below."
+            : "Arrival cannot be estimated until the constraints below are cleared.")
+        : findRoute(s, m.node, m.destination, "fastest")
+          ? "No acceptable route below the 65-point safety limit. Review the threats on the remaining approaches."
+          : "All approaches are closed or disconnected. Review roadblocks and network access.";
+      if (projection) {
+        if (projection.productionWait)
+          reason += " Production wait: " + projection.productionWait + " min.";
+        if (projection.crewWait)
+          reason +=
+            " Reserved crew arrives in " +
+            projection.crewWait +
+            " min; wait at the checkpoint.";
+        reason +=
+          " " + [...projection.blockers, ...projection.conditions].join(". ");
+      }
       if (m.segmentElapsed > 0)
         reason =
           "The crew will finish its current road before a new route can be applied. " +
@@ -230,7 +423,11 @@ export function recommendations(s: Scenario): Recommendation[] {
       return [
         {
           missionId: m.id,
-          title: issue || "Ready for a little Christmas magic",
+          title:
+            issue ||
+            (m.teamId
+              ? missionCrewState(s, m)
+              : "Ready for a little Christmas magic"),
           reason,
           priority:
             !metrics.feasible || metrics.buffer < 0
@@ -260,9 +457,12 @@ export function statistics(s: Scenario) {
   const atRisk = s.missions.filter((m) => missionIssue(s, m));
   const productionTotal = s.batches.reduce((n, b) => n + b.quantity, 0),
     productionReady = s.batches.reduce((n, b) => n + b.ready, 0);
+  const complete = productionReady === productionTotal && delivered === gifts;
   return {
     gifts,
     delivered,
+    outstanding: gifts - delivered,
+    complete,
     atRisk,
     atRiskGifts: atRisk.reduce((n, m) => n + m.gifts, 0),
     active: s.missions.filter((m) => m.status === "enroute").length,
@@ -272,10 +472,13 @@ export function statistics(s: Scenario) {
     productionReady,
     unallocated: productionTotal - gifts,
     repositioning: s.teams.filter((t) => t.reposition).length,
-    readiness: Math.round(
-      ((productionTotal ? productionReady / productionTotal : 1) * 0.45 +
-        (gifts ? delivered / gifts : 1) * 0.55) *
-        100,
+    readiness: Math.min(
+      complete ? 100 : 99,
+      Math.round(
+        ((productionTotal ? productionReady / productionTotal : 1) * 0.45 +
+          (gifts ? delivered / gifts : 1) * 0.55) *
+          100,
+      ),
     ),
   };
 }
@@ -359,6 +562,7 @@ export function execute(input: Scenario, command: Command): Scenario {
             !r ||
             r.blocked ||
             r.threat >= 65 ||
+            !m.confirmed ||
             !m.teamId ||
             !teamAvailable(s, m.teamId, m)
           ) {
@@ -409,9 +613,12 @@ export function execute(input: Scenario, command: Command): Scenario {
     const route = findRoute(s, d.origin, d.destination, d.priority, true);
     if (!route) throw new DomainError("No safe, connected route is available.");
     const metrics = routeMetrics(s, route, d.deadline);
-    if (d.deadline <= s.clock || metrics.buffer < 0)
+    if (
+      d.deadline <= s.clock ||
+      metrics.buffer < readyWait(s, cargoLedger(s).committed + d.gifts)
+    )
       throw new DomainError(
-        "Choose a feasible deadline after the estimated arrival.",
+        "Choose a feasible deadline after production waiting and travel.",
       );
     let serial = s.revision;
     while (s.missions.some((m) => m.id === "SL-N" + serial)) serial++;
@@ -600,8 +807,10 @@ export function execute(input: Scenario, command: Command): Scenario {
                 roadBetween(s, n, affected.route[i + 1])?.id === targetRoad,
             )
           : affected.id === m.id)
-      )
+      ) {
         affected.confirmed = false;
+        affected.reviewRequired = true;
+      }
     event(s, names[command.kind], detail, m.id, "incident");
   } else {
     const m = getMission(s, command.missionId);
@@ -646,9 +855,9 @@ export function execute(input: Scenario, command: Command): Scenario {
           "Route must connect the current checkpoint to the destination without loops.",
         );
       const metrics = routeMetrics(s, command.path, m.deadline);
-      if (!metrics.feasible)
+      if (!metrics.feasible || metrics.exposure >= 65)
         throw new DomainError(
-          "This route is no longer available. Recalculate the plan.",
+          "This route is blocked or unsafe (65-point safety limit). Recalculate the plan.",
         );
       const before = missionMetrics(s, m);
       const original = m.record?.original ?? {
@@ -671,6 +880,7 @@ export function execute(input: Scenario, command: Command): Scenario {
       m.route = [...command.path];
       m.priority = command.priority;
       m.confirmed = true;
+      m.reviewRequired = false;
       if (m.status === "enroute") m.status = "holding";
       event(
         s,
@@ -685,6 +895,10 @@ export function execute(input: Scenario, command: Command): Scenario {
     } else {
       if (m.status === "enroute")
         throw new DomainError("Mission is already underway.");
+      if (s.clock >= CHRISTMAS_DEADLINE)
+        throw new DomainError(
+          "Christmas Eve has ended. Reset the scenario before starting another delivery.",
+        );
       if (!m.confirmed)
         throw new DomainError("Review and approve a route before dispatch.");
       if (!m.teamId || !teamAvailable(s, m.teamId, m))
@@ -696,19 +910,7 @@ export function execute(input: Scenario, command: Command): Scenario {
         throw new DomainError(
           "Route is blocked or at/above the 65-point safety limit. Choose a recovery route.",
         );
-      if (
-        m.status === "planned" &&
-        s.missions
-          .filter(
-            (other) =>
-              other.id !== m.id &&
-              other.status !== "planned" &&
-              other.status !== "cancelled",
-          )
-          .reduce((n, other) => n + other.gifts, 0) +
-          m.gifts >
-          s.batches.reduce((n, b) => n + b.ready, 0)
-      )
+      if (!cargoReady(s, m))
         throw new DomainError(
           "Not enough quality-checked gifts. Advance workshop production before dispatch.",
         );
@@ -849,6 +1051,15 @@ export function assertScenario(s: Scenario) {
     throw new DomainError("Gift allocations exceed production stock.");
   if (s.batches.some((b) => b.ready > b.quantity))
     throw new DomainError("Invalid production totals.");
+  if (cargoLedger(s).available < 0)
+    throw new DomainError("Committed cargo exceeds quality-checked stock.");
+  for (const i of s.incidents)
+    if (
+      (i.roadId && !s.roads.some((r) => r.id === i.roadId)) ||
+      (i.teamId && !s.teams.some((t) => t.id === i.teamId)) ||
+      (i.missionId && !s.missions.some((m) => m.id === i.missionId))
+    )
+      throw new DomainError("Invalid incident reference.");
 }
 
 function startReposition(s: Scenario, t: Team, destination: string) {
@@ -1021,9 +1232,7 @@ function stateToken(s: Scenario) {
 export function globalPlan(s: Scenario): GlobalPlan {
   const rows: PlanRow[] = [],
     used = new Set<string>();
-  let stockClaimed = s.missions
-    .filter((m) => ["enroute", "holding", "completed"].includes(m.status))
-    .reduce((n, m) => n + m.gifts, 0);
+  let stockClaimed = cargoLedger(s).committed;
   const missions = s.missions
     .filter((m) => m.status !== "completed" && m.status !== "cancelled")
     .sort(
@@ -1053,11 +1262,12 @@ export function globalPlan(s: Scenario): GlobalPlan {
     const assigned = s.teams.find((t) => t.id === m.teamId);
     if (m.segmentElapsed > 0 || assigned?.reposition) {
       if (m.teamId) used.add(m.teamId);
-      const repositionTime = assigned ? crewTravelMinutes(s, assigned) : 0;
-      const wait =
-        m.status === "planned" ? readyWait(s, stockClaimed + m.gifts) : 0;
+      const timeline = deliveryProjection(s, m, {
+        stockNeeded: stockClaimed + m.gifts,
+      });
+      const wait = timeline.productionWait ?? 1441;
       if (m.status === "planned") stockClaimed += m.gifts;
-      const delay = Math.max(repositionTime, wait);
+      const delay = Math.max(timeline.crewWait, wait);
       rows.push({
         ...base,
         status: "committed",
@@ -1065,16 +1275,18 @@ export function globalPlan(s: Scenario): GlobalPlan {
         buffer: current.buffer - delay,
         wait,
         feasible:
-          current.feasible &&
-          current.exposure < 65 &&
+          timeline.blockers.length === 0 &&
           current.buffer >= delay &&
           assigned?.reposition?.status !== "holding" &&
           (!assigned?.reposition ||
             crewRouteMetrics(s, assigned, assigned.reposition.route).feasible),
-        reason: assigned?.reposition
-          ? "Existing crew movement retained. Dispatch after arrival and quality checks; inspect any checkpoint hold in Headquarters."
-          : "Occupied road retained until its checkpoint. " +
-            (missionIssue(s, m) || "Current delivery continues."),
+        reason:
+          (assigned?.reposition
+            ? "Existing crew movement retained. Dispatch after arrival and quality checks; inspect any checkpoint hold in Headquarters."
+            : "Occupied road retained until its checkpoint. " +
+              (missionIssue(s, m) || "Current delivery continues.")) +
+          " " +
+          [...timeline.blockers, ...timeline.conditions].join(". "),
       });
       continue;
     }
@@ -1089,6 +1301,10 @@ export function globalPlan(s: Scenario): GlobalPlan {
       },
     );
     const candidates: PlanRow[] = [];
+    let eligibleCrews = 0,
+      reachableCrews = 0,
+      bestMinutes = Infinity,
+      minimumReposition = Infinity;
     for (const t of s.teams) {
       if (
         used.has(t.id) ||
@@ -1100,12 +1316,23 @@ export function globalPlan(s: Scenario): GlobalPlan {
         )
       )
         continue;
+      eligibleCrews++;
       const reposition = findRoute(s, t.node, m.node, "balanced", true, t);
       if (!reposition) continue;
+      reachableCrews++;
       const repositionMetric = crewRouteMetrics(s, t, reposition);
       const travel = repositionMetric.minutes;
+      minimumReposition = Math.min(minimumReposition, travel);
       for (const o of options) {
-        const minutes = Math.max(travel, wait) + o.metrics.minutes;
+        const timeline = deliveryProjection(s, m, {
+          path: o.path,
+          crew: t,
+          stockNeeded: stockClaimed + m.gifts,
+          repositionMinutes: travel,
+        });
+        const minutes =
+          timeline.arrival === null ? Infinity : timeline.arrival - s.clock;
+        bestMinutes = Math.min(bestMinutes, minutes);
         const buffer = m.deadline - s.clock - minutes;
         if (buffer < 0) continue;
         candidates.push({
@@ -1151,13 +1378,48 @@ export function globalPlan(s: Scenario): GlobalPlan {
       used.add(choice.teamId!);
       if (m.status === "planned") stockClaimed += m.gifts;
       rows.push(choice);
-    } else
+    } else {
+      const shortest = options.length
+        ? Math.min(...options.map((o) => o.metrics.minutes))
+        : Infinity;
+      let reason: string;
+      if (!options.length)
+        reason = findRoute(s, m.node, m.destination, "fastest")
+          ? "No safe road approach: connected paths exceed the 65-point safety limit. Review road threats."
+          : "No safe connected road approach: roads are blocked or the destination is disconnected. Review road access.";
+      else if (!eligibleCrews)
+        reason = !s.teams.some((t) => crewOperational(s, t))
+          ? "All crews are unavailable. Resolve crew availability before replanning."
+          : "Available crews are reserved, delivering or repositioning. This plan keeps their commitments; no conflict-free crew candidate was found.";
+      else if (!reachableCrews)
+        reason =
+          "No eligible crew has a safe repositioning path to this checkpoint. Review connecting roads.";
+      else if (wait > 1440 - s.clock)
+        reason =
+          "Production cannot supply this allocation before midnight. Review gift allocations and production.";
+      else if (s.clock + shortest > m.deadline)
+        reason =
+          "Even the fastest safe route arrives after the deadline. Review the delivery window; unsafe shortcuts are excluded.";
+      else
+        reason =
+          "No on-time candidate found by this heuristic. " +
+          (wait ? "Production waiting: " + wait + " min. " : "") +
+          (minimumReposition
+            ? "Shortest eligible crew repositioning: " +
+              minimumReposition +
+              " min. "
+            : "") +
+          (Number.isFinite(bestMinutes)
+            ? "Earliest candidate arrival: " +
+              timeLabel(s.clock + bestMinutes) +
+              ". "
+            : "") +
+          "Review the deadline or existing commitments and recalculate.";
       rows.push({
         ...base,
-        reason: !options.length
-          ? "No safe road approach. Resolve road conditions and recalculate."
-          : "No conflict-free crew and gift allocation can meet this deadline. Reposition a crew, resolve availability or review the deadline.",
+        reason,
       });
+    }
   }
   return {
     token: stateToken(s),
@@ -1233,7 +1495,9 @@ function applyGlobalPlan(input: Scenario, token: string): Scenario {
     s,
     "Christmas plan applied",
     proposed.length +
-      " mission plans updated. Estimated outcomes only; gifts count on arrival.",
+      " " +
+      plural(proposed.length, "mission plan") +
+      " updated. Estimated outcomes only; gifts count on arrival.",
     null,
     "system",
   );

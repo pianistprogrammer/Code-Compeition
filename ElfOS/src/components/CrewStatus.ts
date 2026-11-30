@@ -1,12 +1,8 @@
 import type { Scenario, Team } from "../../shared/schema";
+import { crewOperational } from "../../shared/engine";
 /** Presentation of existing engine state, shared by atlas and workforce views. */
 export function crewStatus(state: Scenario, crew: Team) {
-  if (
-    !crew.available ||
-    state.incidents.some(
-      (i) => !i.resolved && i.kind === "unavailable" && i.teamId === crew.id,
-    )
-  )
+  if (!crewOperational(state, crew))
     return { key: "unavailable", label: "Unavailable" };
   if (crew.reposition)
     return crew.reposition.status === "holding"

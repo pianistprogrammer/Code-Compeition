@@ -108,10 +108,15 @@ export function Intelligence({ onCrisis }: { onCrisis: () => void }) {
             ) : (
               <div className="empty-state">
                 <CheckCircle2 />
-                <h3>Every wish is on its way.</h3>
+                <h3>
+                  {stats.complete
+                    ? "Every planned wish delivered."
+                    : "Every wish is on its way."}
+                </h3>
                 <p>
-                  No recovery actions are needed. Follow active missions on the
-                  map.
+                  {stats.complete
+                    ? "No deliveries remain. Review the completed journeys in Operations Log. World incidents remain separate from delivery alerts."
+                    : "No recovery actions are needed. Follow active missions on the map."}
                 </p>
               </div>
             )}

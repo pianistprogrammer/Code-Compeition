@@ -7,6 +7,8 @@ import {
   crewBenefit,
   crewRouteMetrics,
   crewTravelMinutes,
+  crewMovementReady,
+  plural,
   findRoute,
   teamAvailable,
   timeLabel,
@@ -167,7 +169,11 @@ export function Headquarters() {
         <span className="status-pill">
           <Users size={16} />
           {state.teams.reduce((n, t) => n + t.members.length, 0)} elves ·{" "}
-          {state.teams.filter((t) => teamAvailable(state, t.id)).length} crews
+          {state.teams.filter((t) => teamAvailable(state, t.id)).length}{" "}
+          {plural(
+            state.teams.filter((t) => teamAvailable(state, t.id)).length,
+            "crew",
+          )}{" "}
           ready
         </span>
       </div>
@@ -184,7 +190,11 @@ export function Headquarters() {
           >
             <div className="crew-card-top">
               <span className="mono">CREW / 0{i + 1}</span>
-              <span className="crew-status">{activity(t.id)}</span>
+              <span
+                className={"crew-status status-" + crewStatus(state, t).key}
+              >
+                {activity(t.id)}
+              </span>
             </div>
             <div className="crew-portraits">
               {t.members.map((name, j) => (
@@ -209,7 +219,11 @@ export function Headquarters() {
               <span className="eyebrow">MEET YOUR CREW</span>
               <h2>{crew.name}</h2>
             </div>
-            <span className="status-label">{activity(crew.id)}</span>
+            <span
+              className={"status-label status-" + crewStatus(state, crew).key}
+            >
+              {activity(crew.id)}
+            </span>
           </div>
           <div className="crew-member-list">
             {crew.members.map((n, i) => (
@@ -243,7 +257,8 @@ export function Headquarters() {
             </span>
             <span>
               <Navigation size={18} />
-              <strong>{history.length}</strong>completed missions
+              <strong>{history.length}</strong>completed{" "}
+              {plural(history.length, "mission")}
             </span>
             <span>
               <Clock3 size={18} />
@@ -323,7 +338,7 @@ export function Headquarters() {
           {movement && (
             <div className="movement-brief">
               <span className="eyebrow">
-                {movement.status === "moving"
+                {crewMovementReady(state, crew)
                   ? "CREW IN TRANSIT"
                   : "SAFETY HOLD"}
               </span>
@@ -331,7 +346,7 @@ export function Headquarters() {
               <p>{movement.route.map(location).join(" → ")}</p>
               <strong>
                 {crewTravelMinutes(state, crew)} min remaining{" "}
-                {movement.status === "holding"
+                {!crewMovementReady(state, crew)
                   ? "after clearance"
                   : "estimated"}
               </strong>

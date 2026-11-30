@@ -13,7 +13,7 @@ npm run dev
 
 Open http://127.0.0.1:5173. Vite proxies /api to Fastify on port 3001. Both processes stop with Ctrl+C. Verify your installed Node with `node --version`; use Node 24 LTS through your preferred installer or version manager. No workstation-specific executable path, API key, database or environment file is required. Commands assume a macOS/Linux/WSL shell; use WSL for these scripts on Windows.
 
-For Jerry's accepted Phase 3.1 recording workflow, production startup options and exact scenario figures, start with [VIDEO_PRODUCTION_GUIDE.md](docs/VIDEO_PRODUCTION_GUIDE.md). The [release review](docs/RELEASE_READINESS.md) supplies an exact commit manifest. Earlier phase sections and baseline links below remain historical; the lean handoff retains the latest Phase 3.1 gallery only.
+For Jerry's accepted Phase 3.1 recording workflow, production startup options and exact scenario figures, start with [VIDEO_PRODUCTION_GUIDE.md](docs/VIDEO_PRODUCTION_GUIDE.md). The [Phase 3.2 report](docs/PHASE3-2.md) documents the current core polish, verification and manual acceptance checklist. The [earlier release review](docs/RELEASE_READINESS.md) and its commit manifest describe the Phase 3.1 handoff only. Earlier phase sections and baseline links below remain historical.
 
 ## Checks
 
@@ -26,7 +26,11 @@ npm run build
 
 Browser tests need a running application and installed Google Chrome. They use Playwright's chrome channel, without downloading browsers. Set TEST_URL to test another local deployment. Screenshots and accessibility results are written to artifacts/.
 
-### Verified delivery
+### Phase 3.2 core polish
+
+Shared delivery estimates now account for production and crew waiting; unsafe routes cannot be recommended or approved. Incident review, crew states, cargo planning explanations, completion summaries and saved simulation speed are consistent across workspaces. Bellhaven's recording figures and both hosting modes are preserved. See [PHASE3-2.md](docs/PHASE3-2.md) for actual execution results, remaining limits and the local before/after evidence. Generated screenshots and logs remain ignored.
+
+### Earlier verified delivery
 
 - 37 domain tests and 7 API tests passed (44 total).
 - All 22 browser tests passed against the production Fastify build: rescue and arrival accounting, persistence and replay isolation, incident recovery and reset, mobile navigation/search, and accessibility.
