@@ -7,34 +7,34 @@ Santa's workshop has outgrown paper. Thousands of gifts, four crews, one night. 
 This is the overview: readiness, gifts delivered, missions at risk — one shared picture. Below it, a living atlas, with real roads, weather and goblin activity.
 
 3
-00:00:21,541 --> 00:00:33,622
-Bellhaven needs two hundred and forty gifts by eighteen forty-five, and its planned route runs straight through a goblin threat near Frostbridge. Departure stays blocked until we fix that.
+00:00:21,541 --> 00:00:37,700
+Bellhaven needs two hundred and forty gifts by eighteen forty-five, and the planned road crosses a goblin threat near Frostbridge. ElfOS treats that as a blocked departure: it holds the sleigh until a safer road is approved and a crew is named.
 
 4
-00:00:34,522 --> 00:00:42,029
+00:00:38,600 --> 00:00:46,108
 Selecting the road shows its real exposure: seventy-six out of a hundred. A risk score, not a probability.
 
 5
-00:00:42,929 --> 00:01:01,770
+00:00:47,008 --> 00:01:05,848
 North Star proposes a safer path through Ribbon Depot. Compare them. The original: twenty-four minutes at seventy-six exposure. The proposal: thirty-two minutes, eight minutes slower, but exposure falls to twelve, and we still arrive thirteen minutes early. We can see the trade before we take it.
 
 6
-00:01:02,670 --> 00:01:15,234
+00:01:06,748 --> 00:01:19,313
 Approve the plan. Assign Comet Crew. Three checks pass: safe route, crew, and quality-checked gifts. Dispatch. Delivered stays at seven hundred and forty, because leaving isn't delivering.
 
 7
-00:01:16,134 --> 00:01:33,822
+00:01:20,213 --> 00:01:37,900
 Run the night forward. Two five-minute steps: nine hundred and twenty. Five more, and Bellhaven arrives at eighteen thirty-two, thirteen minutes early. Eleven hundred and sixty delivered. The impact record keeps it, and replay walks back through the decisions, then returns to now.
 
 8
-00:01:34,722 --> 00:01:44,078
+00:01:38,800 --> 00:01:48,157
 There's more. Crew profiles and specialist skills. Mission creation that respects real stock. And a fleet plan that accounts for production waits.
 
 9
-00:01:44,978 --> 00:01:59,688
+00:01:49,057 --> 00:02:03,766
 Built with React and TypeScript, Fastify and Zod, one shared deterministic engine, and forty-four domain plus twenty-seven browser tests. We used ChatGPT and Codex for design, artwork, code and testing.
 
 10
-00:02:00,588 --> 00:02:03,209
+00:02:04,666 --> 00:02:07,287
 ElfOS. Making Christmas happen.
 
