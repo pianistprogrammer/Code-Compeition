@@ -82,7 +82,61 @@ On `0-71` it scored 17 / 49 / 6 (57.6%); on the untouched `72-143`
 holdout it scored 18 / 49 / 5 (59.0%). Most gains came from wall maps:
 26 / 14 / 8 over 48 maps. Open grids were unchanged (0 / 48 / 0).
 These local matches were against Hotfix@3, **not** the site's smart
-opponent, and cannot predict the leaderboard's 35.0% baseline. This
-candidate has **not been uploaded**; obtain Jerry's explicit approval
-for its specific archive first.
+opponent, and cannot predict the leaderboard's 35.0% baseline.
 - Upload: zip the **contents** of this folder with `bot.ts` at the zip's root, choose language `typescript` and entry file `bot.ts` on the team page.
+
+## Hotfix@4 final result (uploaded 2026-11-30)
+
+The selective Goblin-coverage build above was uploaded with Jerry's explicit
+approval. Its practice run is **final** (`pending: false`, 72 half logs,
+**0 forfeits**):
+
+| version | points | margin | W | D | L |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hotfix@2 | 25.0% | −19.35% | 25% | 0% | 75% |
+| Hotfix@3 | 35.0% | −10.52% | 35% | 0% | 65% |
+| **Hotfix@4** | **40.8%** | **−8.42%** | **40%** | **2%** | **58%** |
+
+That is **+5.8 points** and **+2.10 margin points** over Hotfix@3, and
+**+15.8 points** / **+10.93 margin points** over Hotfix@2.
+
+### Where the gain came from
+
+Pairing each map's two halves in the accessible practice logs:
+
+| | Hotfix@3 | Hotfix@4 |
+| --- | ---: | ---: |
+| paired games won / drawn / lost | 20 / 0 / 16 | **23 / 1 / 12** |
+| our Elf deliveries | 2,898 | 2,898 |
+| opponent Elf deliveries | 2,875 | **2,757** |
+| gifts our Goblins destroyed | — | 1,948 |
+| gifts opponent Goblins destroyed | — | 1,860 |
+
+Our Elf side behaved **identically** (same draft, same routing, same
+36-map delivery total). **The entire v3→v4 gain came from Goblin defence**:
+opponents delivered 118 fewer gifts. That is the most useful fact for
+planning v5.
+
+By map kind (paired, 12 games each):
+
+| kind | W / D / L | our Elf | opponent Elf | our Goblin destructions |
+| --- | --- | ---: | ---: | ---: |
+| grid | 8 / 0 / 4 | 790 | 789 | 601 |
+| walls | 8 / 1 / 3 | 757 | 714 | 807 |
+| spatial | 7 / 0 / 5 | 1,351 | 1,254 | 540 |
+
+**v5 priorities, in order:**
+1. **Spatial maps** — worst win rate and the largest opponent Elf total; our
+   Goblin destructions there (540) lag walls (807).
+2. **Open grids** — deliveries essentially tied (790 vs 789), so grids turn on
+   a handful of gifts rather than a structural edge.
+3. **Do not touch the Elf side** without evidence: it is identical across v3
+   and v4 and is not what moved the score.
+
+### Rollback
+
+The exact v4 source is commit `7f6182d` on `Jerry`
+(`sha256 9e9947571f45ad6af16dced9028e6d9abf842d975fe9c6f706e633acaea78fd4`).
+If a future candidate scores below **40.8% / −8.42%**, restore that commit,
+re-run the local fixed-seed check, and upload the restored build before
+continuing.
