@@ -259,7 +259,10 @@ function goblinPursuit(obs: Observation, slow: Set<number>, slowTicks: number): 
         queue.push([nextCost, road.to, -1]);
       }
     }
-    fields.push({ next, distance });
+    fields.push({ next, distance,
+      // Ticks until this Elf reaches its arrival node. An Elf mid-road cannot be
+      // caught where it is, only where it arrives, and not before it gets there.
+      lead: elf.transit ? elf.transit.weight - elf.transit.progress : 0 });
   }
   const assigned = new Int32Array(fields.length);
   const moves: (number | null)[] = Array(obs.my.length).fill(null);
@@ -270,7 +273,7 @@ function goblinPursuit(obs: Observation, slow: Set<number>, slowTicks: number): 
     if (!fields.length) break;
     let best = -1, cost = Infinity;
     for (let i = 0; i < fields.length; i++) {
-      const candidate = fields[i].distance[unit.node!] + assigned[i] * 6;
+      const candidate = fields[i].distance[unit.node!] - fields[i].lead + assigned[i] * 6;
       if (candidate < cost) { best = i; cost = candidate; }
     }
     if (best < 0) continue;
