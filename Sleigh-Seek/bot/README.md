@@ -51,8 +51,11 @@ On fixed seeds `0-35`, this draft upgrade won **30/36** against the Hotfix@2 cod
 not a live leaderboard result; the site's built-in bots are stronger than the player kit's
 random opponent and can change the ranking.
 
-Uploaded as **Hotfix@3** on 2026-11-30; the site accepted it and queued practice games.
-Use the leaderboard's final row (not a `pending` snapshot) to assess whether it improves on
-Hotfix@2's 25.0% / −19.35%. The kit cannot reproduce the exact practice leaderboard
-offline: the site does not ship its built-in opponents or publish practice seeds before play.
+Uploaded as **Hotfix@3** on 2026-11-30. Its **final** practice result was **35.0% points,
+−10.52% margin (35% wins, 0% draws, 65% losses)**: +10.0 percentage points and +8.83 margin
+points over Hotfix@2's final 25.0% / −19.35%. The local 30/36 wins = 83.3% score was against
+Hotfix@2, **not** the site's built-in opponents, so these percentages measure different matchups
+and must not be compared as if they were the same benchmark. The kit cannot reproduce the exact
+practice leaderboard offline: the site does not ship its built-in opponents or publish practice
+seeds before play.
 - Upload: zip the **contents** of this folder with `bot.ts` at the zip's root, choose language `typescript` and entry file `bot.ts` on the team page.
