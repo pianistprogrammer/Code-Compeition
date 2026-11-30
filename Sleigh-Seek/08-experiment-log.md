@@ -36,6 +36,44 @@ completed halves with maps whose long halves are still running. Always wait for
 `pending: false` and a full 72 half logs before judging, reverting, or
 celebrating.
 
+## Hotfix@6: the local score stopped being a guide
+
+`bb21c9f` fixed a real modelling bug — a Goblin walking a road was treated as
+already standing at the road's far end, so Elves misjudged in-transit threats —
+and added the 3-tick dwell window from the rules.
+
+| | Hotfix@5 | Hotfix@6 |
+| --- | ---: | ---: |
+| points | **54.2%** | **50.0%** |
+| margin | +5.96% | +5.17% |
+| local vs previous bot | 100% | 61.1% (`0-71`) and 61.1% (`144-215`) |
+
+The change did exactly what it was designed to do, and still lost points:
+
+| vs `smart` | v5 | v6 |
+| --- | --- | --- |
+| grid | 1W/3L, 237 gifts | 1W/3L, **270** |
+| spatial | 0W/4L, 393 | **1W/3L**, **433** |
+| walls | **4W/0L**, 325 | 2W/2L, 317 |
+| total | 5W/7L | 4W/8L |
+
+It *won back a spatial game* and raised Elf output on grid and spatial, then
+lost **two wall games** to the same over-caution. Net −4.2 points.
+
+### The measurement lesson
+
+Local scores against **our own bot** have no predictive value for the
+leaderboard. In this session: 100% local → +13.4 points; 61.1% local → −4.2
+points; 54.9%/60.4% local selection → failed holdouts. Local testing is a
+**filter** (crashes, forfeits, tick timing, obvious regressions), never a
+forecast. Only the site measures the site.
+
+The one structural fix would be reconstructing `smart` from its published logs
+(both bots' moves are recorded every tick) so a local proxy could stand in for
+the real opponent. Until that exists, every candidate against `smart` is a
+live-only experiment with a rollback and an upload slot attached.
+
+
 
 ## Rule 1 — Never upload an untested change, and never upload without approval
 
