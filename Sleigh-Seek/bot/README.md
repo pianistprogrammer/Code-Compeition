@@ -27,8 +27,11 @@ Testing against other bots (any player can be the opponent): see `../README.md`.
 
 ## In this repo (team Hotfix)
 
-- `bot.ts` and the text above are the kit exactly as downloaded from `/starter/typescript.zip` on 2026-11-30, unmodified.
+- `bot.ts` started from `/starter/typescript.zip` (downloaded 2026-11-30). It now routes **Elves** to the nearest gift they carry using weighted shortest paths; Goblins and draft replies still use the starter strategy. The original, unmodified kit is in `../player-kit/starter-kits/typescript/`.
+- The static graph is parsed once at `init`. Per move, Dijkstra stops at the first reachable carried gift, accounting for road weights, slow tiles, and Elf-only roadblocks. Its first hop is checked against `legal_targets`; a unit already walking a road stays committed to that road.
 - The kit's `protocol/SPEC.md` is [../03-bot-protocol.md](../03-bot-protocol.md); the `../README.md` it mentions is the [player kit (.zip)](https://sns-24c7513f.germanywestcentral.cloudapp.azure.com/player-kit.zip), which also holds the local runner and replay viewer.
 - Node here is v24, so `node bot.ts` runs it with no build step and no dependencies. Node may print a one-off `MODULE_TYPELESS_PACKAGE_JSON` warning on stderr (it reparses the file as an ES module); stderr is free, so it is harmless — add a `package.json` with `{"type": "module"}` only if you want it gone.
-- Smoke test (init, draft, one obs, game over) passes: replies `ready`, `loadout`, `slow_tiles`, `elf_starts`, then `{"type":"action","tick":1,"moves":[1]}`.
+- Smoke test (init, draft, one obs, game over) passes. A weighted-path check chooses the cheaper two-road route, then switches to the other route when the first is blocked.
+- On seeds `0-11` against the player kit's random Goblin: starter Elf delivered **35/1,794** gifts; the Elf router delivered **1,677/1,794**. These are delivery totals, not leaderboard win rates; random opponent choices may differ between runs. Reproduce with `cd ../player-kit && python3 play.py --elf ../bot/bot.ts --goblin random --seeds 0-11`.
+- Head-to-head against the original starter on the same 12 seeded maps (both sides swapped): **12 wins, 0 draws, 0 losses**, with no forfeits. Reproduce with `cd ../player-kit && python3 play.py ../bot/bot.ts starter-kits/typescript/bot.ts --seeds 0-11`.
 - Upload: zip the **contents** of this folder with `bot.ts` at the zip's root, choose language `typescript` and entry file `bot.ts` on the team page.
