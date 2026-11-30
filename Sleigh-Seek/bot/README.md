@@ -140,3 +140,39 @@ The exact v4 source is commit `7f6182d` on `Jerry`
 If a future candidate scores below **40.8% / −8.42%**, restore that commit,
 re-run the local fixed-seed check, and upload the restored build before
 continuing.
+
+## Hotfix@5 — Goblin-aware Elf routing (uploaded 2026-11-30, awaiting final)
+
+The Elf side previously routed by shortest weighted path to a carried gift and
+**ignored Goblins entirely**. In v4's own logs opposing Goblins destroyed
+**1,860** of our gifts — 39% of everything we carried — so this was the largest
+pool of recoverable points on the board.
+
+`elfSafeHop` adds the two catch mechanisms the rules define to the Elf's cost
+function, using a Goblin distance field (`goblinReach`) and head-on road
+detection:
+
+- a Goblin that can stand on our arrival node no later than we arrive,
+- a Goblin walking the same road toward us.
+
+`elfRisk` prices one tick of exposure in ticks of detour. On top of that the
+build also carries roadblocks, spread Goblin starts, ETA-aware Goblin
+assignment, and a widened (walls + spatial) coverage condition.
+
+| local result vs frozen v4 (both sides, fixed seeds) | points | margin | W/D/L | forfeits |
+| --- | ---: | ---: | --- | ---: |
+| `0-35` | 100.0% | +1,285 | 36/0/0 | 0 |
+| `144-215` holdout | **100.0%** | **+2,666** | **72/0/0** | 0 |
+
+Tick timing checked: the same 4-Elf spatial game runs 2.47 s for v4 self-play
+vs 5.46 s for v5 self-play, i.e. roughly **1–3 ms** of added work per tick
+against a 100 ms budget.
+
+**Uploaded** as `hotfix-v5.zip` from `GA` commit `d3273b3`
+(`bot.ts` sha256 `f00c827d94c58adc205f2f115c429c47211daa98e24d9426a5665f500127fcd1`),
+with Jerry's explicit approval. The final board result replaces the "awaiting"
+line below once `pending` clears.
+
+**Caveat:** the 100% is against **our own v4**, whose Goblins chase the nearest
+Elf predictably. The site's `smart` may anticipate better, so expect a large but
+smaller gain. Local head-to-head does not predict the leaderboard score.
