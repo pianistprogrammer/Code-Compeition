@@ -50,4 +50,9 @@ On fixed seeds `0-35`, this draft upgrade won **30/36** against the Hotfix@2 cod
 (10/12 on `0-11`, 20/24 on `12-35`), with no forfeits. This is a local head-to-head result,
 not a live leaderboard result; the site's built-in bots are stronger than the player kit's
 random opponent and can change the ranking.
+
+Uploaded as **Hotfix@3** on 2026-11-30; the site accepted it and queued practice games.
+Use the leaderboard's final row (not a `pending` snapshot) to assess whether it improves on
+Hotfix@2's 25.0% / −19.35%. The kit cannot reproduce the exact practice leaderboard
+offline: the site does not ship its built-in opponents or publish practice seeds before play.
 - Upload: zip the **contents** of this folder with `bot.ts` at the zip's root, choose language `typescript` and entry file `bot.ts` on the team page.
