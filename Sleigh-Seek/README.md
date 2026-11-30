@@ -23,6 +23,7 @@ The four docs files are the full text of the site's docs pages (`/docs`, `/docs/
 - Run it locally: `cd bot && node bot.ts` (it speaks JSON lines on stdin/stdout; logs go to stderr).
 - Test against other bots with the [player kit](https://sns-24c7513f.germanywestcentral.cloudapp.azure.com/player-kit.zip): `python play.py <path>/bot.ts random` etc.
 - Upload: zip the **contents** of `bot/` with `bot.ts` at the root, then pick language `typescript` and entry file `bot.ts` on the team page. Latest upload wins, up to 10 an hour.
+- **Upload approval:** Before *each* future upload, ask Jerry for permission for that specific version. First test it locally against the preceding bot on fixed seeds; report wins/draws/losses, points percentage, deliveries and forfeits. Wait for an explicit yes before submitting. Local scores are not equivalent to the practice leaderboard: the site's built-in opponents and practice seeds are not included in the player kit.
 
 ## Key numbers (from the docs)
 
