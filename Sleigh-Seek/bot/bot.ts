@@ -176,10 +176,19 @@ function goblinReach(goblins: VisibleUnit[], slow: Set<number>, slowTicks: numbe
   distance.fill(Infinity);
   const queue = new MinHeap();
   for (const goblin of goblins) {
-    const target = goblin.node ?? goblin.transit?.to;
-    if (target === undefined || target === null || distance[target] === 0) continue;
-    distance[target] = 0;
-    queue.push([0, target, -1]);
+    if (goblin.node !== null) {
+      if (distance[goblin.node] > 0) {
+        distance[goblin.node] = 0;
+        queue.push([0, goblin.node, -1]);
+      }
+    } else if (goblin.transit) {
+      // Goblin is mid-road: it arrives at transit.to in (weight - progress) ticks, not 0.
+      const remaining = goblin.transit.weight - goblin.transit.progress;
+      if (distance[goblin.transit.to] > remaining) {
+        distance[goblin.transit.to] = remaining;
+        queue.push([remaining, goblin.transit.to, -1]);
+      }
+    }
   }
   while (queue.length) {
     const [cost, node] = queue.pop();
@@ -199,6 +208,8 @@ function goblinReach(goblins: VisibleUnit[], slow: Set<number>, slowTicks: numbe
 // Route to a carried gift while pricing the two ways a Goblin takes one:
 // standing on our arrival node no later than we get there, or meeting us
 // head-on along the same road. Both are visible, so they can be avoided.
+// goblinMaxDwell = 3 (fixed by rules): if a goblin arrives more than 3 ticks
+// before us it is forced to leave before we show up, so it is not a threat.
 function elfSafeHop(
   start: number,
   targets: Set<number>,
@@ -224,9 +235,14 @@ function elfSafeHop(
       const weight = slow.has(node) || slow.has(road.to)
         ? Math.max(road.weight, slowTicks) : road.weight;
       let penalty = 0;
-      const arrival = goblinDistance[road.to];
-      if (arrival <= weight) penalty += risk * 2;
-      else if (arrival - weight <= 1) penalty += risk;
+      const gobArrival = goblinDistance[road.to];
+      // Cap cumulative look-ahead at 10 ticks so distant nodes on grid maps
+      // (where cost accumulates quickly) don't trigger false positives.
+      const elfArrival = Math.min(cost, 10) + weight;
+      const margin = gobArrival - elfArrival;
+      // Dwell window [-3, 0]: goblin can wait up to 3 ticks for the elf.
+      if (margin >= -3 && margin <= 0) penalty += risk * 2;
+      else if (margin <= 1) penalty += risk;
       if (oncoming.has(`${road.to}>${node}`)) penalty += risk * 2;
       const nextCost = cost + weight + penalty;
       if (nextCost >= distance[road.to]) continue;
