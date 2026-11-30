@@ -3,8 +3,8 @@
 Reverse-engineered 2026-11-30 from the running site (`/`, `/api/leaderboard`, `/tournament`), from the
 frontend code the site ships (`/static/live.js` + the inline dashboard script), and from the game engine in
 the player kit ("the code this site runs"). Where a claim comes from code it says so; where it comes from
-observed numbers it says that too, and one thing stays genuinely open (the exact number of games per row —
-see [§5](#5-how-many-games-per-row-the-one-open-question)).
+observed numbers it says that too. Hotfix's later upload resolved the current practice schedule (see
+[§5](#5-how-many-games-per-row--resolved-by-hotfixs-upload)).
 
 ## 1. What the dashboard is
 
@@ -92,20 +92,21 @@ Every displayed figure reproduces exactly: `35/60 = 0.58333 → "58.3 %"`, `34/6
 `DREDAN@1`: its shares are only integral at multiples of 30, and `60` is the smallest value that fits all four
 rows simultaneously.
 
-## 5. How many games per row — the one open question
+## 5. How many games per row — resolved by Hotfix's upload
 
-`60` fits the data; the page's wording ("the built-in bots (heuristic, reference, smart): a game on each of 12
-maps") implies `3 × 12 = 36`. These do not reconcile:
+**Current practice is 36 games per team, not 60.** Hotfix@1's completed practice has exactly **72 half logs**
+in `GET /api/games?kind=practice&limit=2000`: 24 halves against each of `heuristic`, `reference`, and `smart`.
+That is 12 maps × 3 built-in opponents × 2 halves = **36 games**, matching the page text.
+Hotfix@1 had zero forfeits and lost all 36 games.
 
-- 36 is impossible for `DREDAN@1` (`0.5667 × 36 = 20.4` wins, and `wins` must be an integer).
-- `60 = 12 maps × 5 pairings per map`, so each practice map is played against **five** opponents, not the three
-  the text names. Two of them are not listed as leaderboard rows.
-- Possible explanations (unresolved, not verified): two further built-in bots that are not shown as rows, a
-  self-play pairing, or a practice set that changed after `DREDAN@1` ran. Uploading any bot settles it in one
-  step — `GET /api/games` then lists exactly one row per played half, and `/api/games.zip` gives the full logs.
+The historical API snapshot in §4 did have shares compatible with 60 games for `DREDAN@1`, but it did not
+expose its match count or individual games to us. It **does not justify claiming five opponents per map**.
+The old shares may represent an earlier scoring cohort or another backend state; their exact denominator
+cannot be established from the snapshot alone. Treat §4 as an arithmetic reconstruction of *that snapshot*,
+not as the current practice schedule.
 
-What is *not* open: the per-game maths, the 1 / ½ weighting, the per-map margin normalisation, the ordering
-rule, the forfeit handling, and that all four columns are shares of the same game count.
+What is confirmed: the per-game maths, the 1 / ½ weighting, the per-map margin normalisation, the ordering
+rule, the forfeit handling, and today's 36-game schedule.
 
 ## 6. Tournament dashboard criteria (same site, different page)
 
@@ -128,9 +129,9 @@ rule, the forfeit handling, and that all four columns are shares of the same gam
 ## 7. What this means for team Hotfix
 
 - **Optimise points first, margin second.** Points are the primary key; margin only breaks ties. A draw is worth
-  half a win, so a bot that never loses is strictly better than one that wins more but also loses more.
-- **Both halves count equally.** The row is one team's numbers across both sides, so Goblin play is worth as much
-  as Elf play — a Goblin-side regression costs points exactly like an Elf-side one.
+  half a win, so compare strategies on win + ½·draw rate rather than raw Elf deliveries alone.
+- **Both halves determine each game.** Your Elf deliveries and the opponent's Elf deliveries against your Goblins
+  are compared; Goblin regressions can turn wins into losses even if your Elf score stays the same.
 - **Margin is per map, not per gift.** Every map contributes the same, so a big 40-gift grid and a small map are
   worth the same share; chasing deliveries on large maps is not worth more than on small ones.
 - **Never forfeit as Goblin.** A Goblin forfeit hands the Elves every undestroyed gift (`score = n_gifts − destroyed`),
@@ -151,4 +152,4 @@ rule, the forfeit handling, and that all four columns are shares of the same gam
 | Forfeit scoring | player kit `protocol/game_loop.py:127-129` |
 | Gifts per map (margin denominator) | player kit `harness/maps.py:league_config` |
 | Tournament rules | `GET /tournament` |
-| Games list API | `GET /api/games`, `/api/games.zip`, `/api/games/<id>` (empty for Hotfix: no upload yet) |
+| Games list API | `GET /api/games`, `/api/games.zip`, `/api/games/<id>`; Hotfix@1 supplied 72 half logs (36 games, three opponents) after upload |
