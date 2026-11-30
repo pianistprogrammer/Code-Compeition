@@ -13,6 +13,7 @@ Everything for the Sleigh & Seek bot competition: the extracted docs, and the bo
 | `05-practice-leaderboard-criteria.md` | Reverse engineering of the practice leaderboard: how the dashboard scores and ranks, re-derived from `/api/leaderboard`, the shipped frontend and the engine |
 | `06-local-vs-leaderboard.md` | Why local scores differ from the site: Hotfix@2/@3 paired game-log breakdown, remaining server-side aggregation unknowns |
 | `07-smart-replay-findings.md` | Smart-opponent replay/log findings, specific loss examples, and rejected local safer-start tests |
+| `08-experiment-log.md` | Every experiment tried, what failed and why, the v3/v4 mechanisms that worked, testing rules and the rollback target |
 | `player-kit/` | The organizers' player kit, exactly as downloaded (`player-kit.zip`): the engine this site runs, the protocol, a local runner (`play.py`), the replay viewer, and every starter kit |
 | `bot/` | Our bot, from the **TypeScript** starter kit (`bot.ts` + the kit's README) |
 
