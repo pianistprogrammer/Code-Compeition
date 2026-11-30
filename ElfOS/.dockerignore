@@ -1,0 +1,11 @@
+node_modules
+.cache
+dist
+dist-static
+artifacts
+test-results
+playwright-report
+.git
+.env*
+*.md
+docs
