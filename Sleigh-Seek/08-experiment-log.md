@@ -69,12 +69,66 @@ Use: selection `0-71`, holdout `144-215` (never used for tuning v4).
 | Legal Goblin roadblocks (connectivity-checked) | 55.6% vs the same build without them | **41.7%** | **rejected**; cost real points |
 | Assignment penalty 0 / 3 / 10 / 14 (vs 6) | 41.7 / 50.0 / 45.8 / 41.7% | — | **rejected**; 6 is already best |
 | Restrict coverage to wall maps only | 48.6% | — | rejected |
+| Balanced coverage on **all** multi-Elf maps (re-tested vs frozen v4) | 54.9%, +132 margin | **46.5%, +35** | **rejected**; below the 50% control out-of-sample |
+| Spatial coverage from 2 Elves (re-tested vs frozen v4) | 51.4%, +44 margin | **49.3%, −20** | **rejected**; below control out-of-sample |
 
 **Lesson:** the two failures that looked most promising were both
 *plausible-sounding* mechanisms (roadblocks, avoiding Goblin starts). Neither
 survived an independent seed block. Plausibility is not evidence, and a single
 36-map result is noise-prone: the same build moved 59.7% → 47.2% between
-blocks.
+blocks, and the v5 sweep moved 54.9% → 46.5%.
+
+### The v5 parameter sweep (2026-11-30)
+
+Nine variants of v4, each a single substitution, played head-to-head against a
+frozen v4 on selection seeds `0-71`, then the survivors on the untouched
+holdout `144-215`:
+
+| variant | selection | holdout | verdict |
+| --- | ---: | ---: | --- |
+| control: v4 vs v4 | 50.0% (0/72/0, identical deliveries) | — | harness is honest |
+| assignment penalty 3 | 50.0%, +18 | — | no better than 6 |
+| assignment penalty 10 | 45.8%, −78 | — | worse |
+| assignment penalty 14 | 41.7%, −119 | — | worse |
+| assignment penalty 0 | 41.7%, −228 | — | much worse |
+| coverage on all multi-Elf maps | 54.9%, +132 | **46.5%** | rejected |
+| spatial coverage from 2 Elves | 51.4%, +44 | **49.3%** | rejected |
+| coverage on wall maps only | 48.6%, −24 | — | rejected |
+
+**Conclusions that should stop future repeats of this work:**
+
+1. **The 6-tick assignment penalty is at a genuine local optimum.** Every other
+   value is worse, and the degradation is monotonic away from 6. Do not re-tune
+   it without a new mechanism underneath.
+2. **The v4 map scoping is load-bearing, not incidental.** Removing it helps in
+   selection and hurts out-of-sample, which is the signature of variance rather
+   than signal. Leave it alone.
+3. **A ~±4 point swing is noise at 72 maps.** Any future candidate needs a
+   clearly larger selection margin *and* to survive the holdout, or it is not
+   distinguishable from chance.
+
+### ETA-aware assignment — the one candidate that survived
+
+v4 assigns a Goblin to the Elf with the smallest *path distance*. That ignores
+*when* the target will be anywhere. An Elf mid-road can only be caught where it
+**arrives** (`transit.to`), and only from the tick it gets there. The change
+subtracts the Elf's remaining transit ticks (`weight - progress`) from the
+cost, so Goblins prefer targets that will be standing still soon.
+
+It adds **no new tunable constant** — the lead time comes straight from the
+observation — which is why it was worth testing after six failures.
+
+| block | points | margin | W/D/L | forfeits |
+| --- | ---: | ---: | --- | ---: |
+| `0-71` selection | 52.1% | −3 | 9/57/6 | 0 |
+| `144-215` holdout | 53.5% | +14 | 9/59/4 | 0 |
+| `216-287` fresh block | 50.7% | +205 | 34/5/33 | 0 |
+| **combined, 216 maps** | **52.1%** | **+216** | **52/121/43** | **0** |
+
+All three blocks are at or above 50%, which no other variant managed, and the
+direction is consistent. But be honest about the size: **+2 local points**, about
+**+1 gift per map** of margin. On 95 decisive games it is 52 wins to 43 losses —
+weak evidence, not a proven gain. It is a low-risk candidate, not a jump.
 
 ## What worked, and the mechanism
 
