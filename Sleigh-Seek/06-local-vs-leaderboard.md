@@ -63,6 +63,21 @@ visible logs alone do not explain its board percentages. Possible additional
 matches or a different aggregation rule are **hypotheses, not established
 facts**. Do not use the 36 visible games to claim the final leaderboard score.
 
+Further check: `GET /api/games?kind=practice&team=Hotfix@3&limit=2000`
+returns exactly **72 half logs**, and `offset=216` on the unfiltered API
+returns none: this is not a 100-row UI pagination mistake. The board shares
+for multiple completed team rows are arithmetically compatible with a
+**60-game denominator**: @3's 35.0% would be 21/60 wins, and @2's 25.0%
+would be 15/60. Since 20 and 13 of those wins occur in the 36 visible
+paired games, that *would imply* 24 unseen games with 1 and 2 additional
+wins respectively. Their implied average margins would be about −27.1%
+and −37.0% if the same per-map margin formula applies. This supports,
+but **does not prove**, the missing-games hypothesis: the leaderboard API
+does not include an explicit `matches` count for these rows or expose
+the IDs of any additional matches. The documented schedule still says
+36 games. Ask organizers for the scoring numerator/denominator or match
+IDs before treating 60 as fact.
+
 To settle this, we need either the server's aggregation code or a documented
 endpoint exposing the per-row numerator, denominator, and match IDs. No such
 code or endpoint was included in the player kit or observed in the shipped

@@ -58,4 +58,31 @@ Hotfix@2, **not** the site's built-in opponents, so these percentages measure di
 and must not be compared as if they were the same benchmark. The kit cannot reproduce the exact
 practice leaderboard offline: the site does not ship its built-in opponents or publish practice
 seeds before play.
+
+## Jerry branch: Goblin coverage experiment (not uploaded)
+
+The next candidate assigns Goblins across visible Elves rather than always
+chasing the nearest one, with a six-tick cost for each additional Goblin
+already assigned to that Elf. This is enabled only on wall maps with at least
+two Elves and spatial maps with four Elves; elsewhere the original
+Hotfix@3 pursuit is retained. The map is inferred from graph topology in
+the handshake (not a hidden site-only field). The grid/spatial/walls
+classifier correctly distinguished all 144 generated local maps, seeds
+`0-143`. No Elf routing, draft setup, or upload has changed.
+
+Broader all-map pursuit and a legal-roadblocks experiment were also tested.
+The former scored only 47.2% on the fourth 36-map local holdout against
+Hotfix@3; roadblocks scored 55.6% against the otherwise-identical candidate
+on seeds `0-35` but **41.7%** on `36-71`, so both were rejected.
+The selective version beat Hotfix@3 on fixed local seeds `0-143`:
+**35 wins / 98 draws / 11 losses = 58.3% points**, with **11,547**
+Elf deliveries for the candidate vs **11,128** for v3 (419 fewer gifts
+delivered by v3 against the candidate's Goblins), and **zero forfeits**.
+On `0-71` it scored 17 / 49 / 6 (57.6%); on the untouched `72-143`
+holdout it scored 18 / 49 / 5 (59.0%). Most gains came from wall maps:
+26 / 14 / 8 over 48 maps. Open grids were unchanged (0 / 48 / 0).
+These local matches were against Hotfix@3, **not** the site's smart
+opponent, and cannot predict the leaderboard's 35.0% baseline. This
+candidate has **not been uploaded**; obtain Jerry's explicit approval
+for its specific archive first.
 - Upload: zip the **contents** of this folder with `bot.ts` at the zip's root, choose language `typescript` and entry file `bot.ts` on the team page.

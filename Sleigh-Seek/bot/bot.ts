@@ -31,9 +31,23 @@ function log(...a: unknown[]): void { console.error(...a); }      // debug goes 
 // Build adjacency once from the static graph. Slow tiles and roadblocks only become
 // known after the draft, so effective weights and legal roads are applied per tick.
 let roads: Road[][] = [];
+let mapKind: "grid" | "walls" | "spatial" = "grid";
 function buildGraph(graph: Record<string, Record<string, number>>, count: number): void {
   roads = Array.from({ length: count }, (_, node) =>
     Object.entries(graph[String(node)] ?? {}).map(([to, weight]) => ({ to: Number(to), weight })));
+  let edges = 0, sequential = 0, edgeTiles = 0;
+  for (let node = 0; node < count; node++) {
+    if (roads[node].length <= 3) edgeTiles++;
+    for (const road of roads[node]) {
+      if (road.to <= node) continue;
+      edges++;
+      if (road.to === node + 1) sequential++;
+    }
+  }
+  // Grid numbering follows rows (~half its edges join consecutive IDs).
+  // Spatial node IDs are random; wall grids have far more degree-1/2/3 tiles
+  // than an open grid (verified against 144 independently generated maps).
+  mapKind = sequential / edges < 0.3 ? "spatial" : edgeTiles / count > 0.27 ? "walls" : "grid";
 }
 
 // A small binary min-heap, so a 1500-node weighted graph stays well inside 100 ms.
@@ -184,9 +198,7 @@ function nearestGiftHop(
   return null;
 }
 
-// A single multi-source search routes all Goblins toward the nearest visible Elf.
-// Reverse paths from Elves to Goblins avoid doing up to 32 searches per tick.
-function goblinPursuit(obs: Observation, slow: Set<number>, slowTicks: number): Int32Array {
+function goblinNearest(obs: Observation, slow: Set<number>, slowTicks: number): (number | null)[] {
   const next = new Int32Array(roads.length);
   next.fill(-1);
   const distance = new Float64Array(roads.length);
@@ -202,7 +214,6 @@ function goblinPursuit(obs: Observation, slow: Set<number>, slowTicks: number): 
     const [cost, node] = queue.pop();
     if (cost !== distance[node]) continue;
     for (const road of roads[node]) {
-      // Goblins can pass through Elf roadblocks; slow tiles slow both sides.
       const weight = slow.has(node) || slow.has(road.to)
         ? Math.max(road.weight, slowTicks) : road.weight;
       const nextCost = cost + weight;
@@ -212,7 +223,62 @@ function goblinPursuit(obs: Observation, slow: Set<number>, slowTicks: number): 
       queue.push([nextCost, road.to, -1]);
     }
   }
-  return next;
+  return obs.my.map(unit => {
+    if (unit.node === null) return null;
+    const hop = next[unit.node];
+    return unit.legal_targets.includes(hop) ? hop : null;
+  });
+}
+
+// Route each Goblin toward an Elf, but avoid sending the entire pack after one
+// target while other Elves deliver unopposed. At most four reverse searches
+// cover all Goblins without a shortest-path search per unit.
+function goblinPursuit(obs: Observation, slow: Set<number>, slowTicks: number): (number | null)[] {
+  const fields: { next: Int32Array; distance: Float64Array }[] = [];
+  for (const elf of obs.elves) {
+    const target = elf.node ?? elf.transit?.to;
+    if (target === undefined || target === null) continue;
+    const next = new Int32Array(roads.length);
+    next.fill(-1);
+    const distance = new Float64Array(roads.length);
+    distance.fill(Infinity);
+    const queue = new MinHeap();
+    distance[target] = 0;
+    queue.push([0, target, -1]);
+    while (queue.length) {
+      const [cost, node] = queue.pop();
+      if (cost !== distance[node]) continue;
+      for (const road of roads[node]) {
+        // Goblins can pass through Elf roadblocks; slow tiles slow both sides.
+        const weight = slow.has(node) || slow.has(road.to)
+          ? Math.max(road.weight, slowTicks) : road.weight;
+        const nextCost = cost + weight;
+        if (nextCost >= distance[road.to]) continue;
+        distance[road.to] = nextCost;
+        next[road.to] = node;
+        queue.push([nextCost, road.to, -1]);
+      }
+    }
+    fields.push({ next, distance });
+  }
+  const assigned = new Int32Array(fields.length);
+  const moves: (number | null)[] = Array(obs.my.length).fill(null);
+  const ready = obs.my.filter(unit => unit.node !== null)
+    .sort((a, b) => Math.min(...fields.map(f => f.distance[a.node!])) -
+      Math.min(...fields.map(f => f.distance[b.node!])));
+  for (const unit of ready) {
+    if (!fields.length) break;
+    let best = -1, cost = Infinity;
+    for (let i = 0; i < fields.length; i++) {
+      const candidate = fields[i].distance[unit.node!] + assigned[i] * 6;
+      if (candidate < cost) { best = i; cost = candidate; }
+    }
+    if (best < 0) continue;
+    assigned[best]++;
+    const hop = fields[best].next[unit.node!];
+    moves[unit.idx] = unit.legal_targets.includes(hop) ? hop : null;
+  }
+  return moves;
 }
 
 // One move per unit (a target node id, or null to stay), in unit order. obs.my[i].legal_targets
@@ -221,12 +287,11 @@ function goblinPursuit(obs: Observation, slow: Set<number>, slowTicks: number): 
 function chooseMoves(stat: any, obs: Observation): (number | null)[] {
   const slow = new Set(obs.slow_tiles ?? []);
   if (stat.side === "goblin") {
-    const next = goblinPursuit(obs, slow, stat.slow_ticks ?? 0);
-    return obs.my.map((unit) => {
-      if (unit.node === null) return null;
-      const hop = next[unit.node];
-      return unit.legal_targets.includes(hop) ? hop : null;
-    });
+    const balance = obs.elves.length > 1 &&
+      (mapKind === "walls" || mapKind === "spatial" && obs.elves.length >= 4);
+    return balance
+      ? goblinPursuit(obs, slow, stat.slow_ticks ?? 0)
+      : goblinNearest(obs, slow, stat.slow_ticks ?? 0);
   }
   const blocked = new Set(obs.roadblocks.map(([a, b]) => blockedKey(a, b)));
   const active = new Map(obs.gifts.filter((gift) => gift.status === "carried")
