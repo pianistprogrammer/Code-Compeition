@@ -404,6 +404,45 @@ function selectRoadblocks(maxCount: number): [number, number][] {
   return result;
 }
 
+// Select the highest-betweenness nodes for Elf slow-tile placement.
+// Goblins must cross the map to reach us; slowing its central nodes costs
+// them more ticks than it costs our Elf, which knows the destinations and
+// routes around slow areas. Gift destinations and their immediate neighbours
+// are excluded so our own approach roads are never slowed.
+function selectSlowTiles(maxCount: number, excluded: Set<number>): number[] {
+  if (maxCount === 0) return [];
+  const n = roads.length;
+  const seeds = spreadStarts(Math.min(8, maxCount + 2));
+  const nodeScore = new Float64Array(n);
+  for (const seed of seeds) {
+    const dist = distancesFrom([seed]);
+    // Build the shortest-path-tree parent for each node.
+    const parent = new Int32Array(n).fill(-1);
+    for (let u = 0; u < n; u++) {
+      for (const road of roads[u]) {
+        const v = road.to;
+        if (dist[u] + road.weight === dist[v] && dist[u] < dist[v])
+          parent[v] = u;
+      }
+    }
+    // Propagate subtree sizes bottom-up (farthest nodes first).
+    const order = Array.from({ length: n }, (_, i) => i)
+      .sort((a, b) => dist[b] - dist[a]);
+    const sub = new Float64Array(n).fill(1);
+    for (const v of order) {
+      const p = parent[v];
+      if (p !== -1) sub[p] += sub[v];
+    }
+    for (let u = 0; u < n; u++) {
+      if (!excluded.has(u)) nodeScore[u] += sub[u];
+    }
+  }
+  return Array.from({ length: n }, (_, i) => i)
+    .filter(i => !excluded.has(i))
+    .sort((a, b) => nodeScore[b] - nodeScore[a])
+    .slice(0, maxCount);
+}
+
 // Route each Goblin toward an Elf, but avoid sending the entire pack after one
 // target while other Elves deliver unopposed. At most four reverse searches
 // cover all Goblins without a shortest-path search per unit.
@@ -531,10 +570,20 @@ rl.on("line", (line: string) => {
       // Elf: a start node per elf; view has goblin_starts, roadblocks, your carrying lists.
       out = { type: "elf_starts", starts: elfStartNodes(m.view, stat) };
       break;
-    case "slow_tiles":
-      // Elf, draft step 2 (every map has slow tiles): nodes whose roads become slow; this places none.
-      out = { type: "slow_tiles", tiles: [] };
+    case "slow_tiles": {
+      // Spatial maps have high edge weights already; slow tiles add little goblin delay
+      // but force costly elf detours on long paths. Grid and walls have short unit-weight
+      // edges where slow_ticks causes a large relative slowdown that favours us.
+      if (mapKind !== "spatial") {
+        const dests = new Set(Object.values(stat.gift_dests).map(Number));
+        const excluded = new Set(dests);
+        for (const d of dests) for (const road of roads[d]) excluded.add(road.to);
+        out = { type: "slow_tiles", tiles: selectSlowTiles(m.view.n_slow_tiles, excluded) };
+      } else {
+        out = { type: "slow_tiles", tiles: [] };
+      }
       break;
+    }
     case "obs":
       // echo the tick: if you ever answer late, that reply is then never taken for the next tick
       out = { type: "action", tick: m.obs.tick, moves: chooseMoves(stat, m.obs) };
