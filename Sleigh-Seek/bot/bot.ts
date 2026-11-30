@@ -75,6 +75,85 @@ function blockedKey(a: number, b: number): string {
   return a < b ? `${a}:${b}` : `${b}:${a}`;
 }
 
+function distancesFrom(seeds: number[], blocked: Set<string> = new Set()): Float64Array {
+  const distance = new Float64Array(roads.length);
+  distance.fill(Infinity);
+  const queue = new MinHeap();
+  for (const seed of seeds) {
+    if (distance[seed] === 0) continue;
+    distance[seed] = 0;
+    queue.push([0, seed, -1]);
+  }
+  while (queue.length) {
+    const [cost, node] = queue.pop();
+    if (cost !== distance[node]) continue;
+    for (const road of roads[node]) {
+      if (blocked.has(blockedKey(node, road.to))) continue;
+      const next = cost + road.weight;
+      if (next >= distance[road.to]) continue;
+      distance[road.to] = next;
+      queue.push([next, road.to, -1]);
+    }
+  }
+  return distance;
+}
+
+let clusterSeeds: number[] = [];
+function clusteredLoadout(gids: number[], n: number, dests: Record<string, number>): Record<string, number[]> {
+  const gifts = gids.slice().sort((a, b) => a - b);
+  const loadout: Record<string, number[]> = {};
+  for (let i = 0; i < n; i++) loadout[String(i)] = [];
+  if (!gifts.length) return loadout;
+  const points = gifts.map(gid => dests[String(gid)]);
+  const seeds = [points[0]];
+  const fields = [distancesFrom(seeds)];
+  for (let i = 1; i < n; i++) {
+    let farthest = points[0], largest = -1;
+    for (const point of points) {
+      const nearest = Math.min(...fields.map(field => field[point]));
+      if (nearest > largest) { farthest = point; largest = nearest; }
+    }
+    seeds.push(farthest);
+    fields.push(distancesFrom([farthest]));
+  }
+  clusterSeeds = seeds;
+  // Nearest-seed assignment keeps nearby destinations on the same Elf. Avoid
+  // pathological imbalance by limiting a cluster to ~1.5x the average size.
+  const cap = Math.ceil(gifts.length * 1.5 / n);
+  for (const gid of gifts) {
+    const point = dests[String(gid)];
+    const rank = fields.map((field, i) => [field[point], i] as const)
+      .sort((a, b) => a[0] - b[0]);
+    const choice = rank.find(([, i]) => loadout[String(i)].length < cap) ?? rank[0];
+    loadout[String(choice[1])].push(gid);
+  }
+  // The first carried gift is lost on a catch. Put a remote gift first rather
+  // than the clustered gifts we are likely to deliver shortly.
+  for (let i = 0; i < n; i++) {
+    loadout[String(i)].sort((a, b) =>
+      fields[i][dests[String(b)]] - fields[i][dests[String(a)]]);
+  }
+  return loadout;
+}
+
+function elfStartNodes(view: any, stat: any): number[] {
+  // With one or two Elves, the seeded starts spread us safely over the map;
+  // forcing an adjacent start at the first gift often exposes us to a swarm.
+  if (view.n_elves <= 2) return view.default_starts;
+  const goblinDistance = distancesFrom(view.goblin_starts);
+  const blocked = new Set<string>((view.roadblocks ?? []).map(([a, b]: [number, number]) => blockedKey(a, b)));
+  const forbidden = new Set<number>(Object.values(stat.gift_dests));
+  const occupied = new Set<number>(view.goblin_starts);
+  return Array.from({ length: view.n_elves }, (_, index) => {
+    const seed = clusterSeeds[index];
+    if (seed === undefined) return view.default_starts[index];
+    const options = roads[seed].filter(road =>
+      !forbidden.has(road.to) && !occupied.has(road.to) && !blocked.has(blockedKey(seed, road.to)));
+    options.sort((a, b) => (goblinDistance[b.to] - b.weight) - (goblinDistance[a.to] - a.weight));
+    return options[0]?.to ?? view.default_starts[index];
+  });
+}
+
 function nearestGiftHop(
   start: number,
   targets: Set<number>,
@@ -180,10 +259,7 @@ rl.on("line", (line: string) => {
     // --- the draft pre-game: loadout -> slow_tiles -> goblin_setup -> elf_starts (see SPEC.md) ---
     case "loadout": {
       // Elf: {elf_idx: [gid, ...]}; list order = carry order (index 0 is lost first on a catch).
-      const gids = (m.view.gift_ids as number[]).slice().sort((a, b) => a - b);
-      const n = m.view.n_elves;
-      const loadout: Record<string, number[]> = {};
-      for (let i = 0; i < n; i++) loadout[String(i)] = gids.filter((_, k) => k % n === i);
+      const loadout = clusteredLoadout(m.view.gift_ids, m.view.n_elves, stat.gift_dests);
       out = { type: "loadout", loadout };
       break;
     }
@@ -193,7 +269,7 @@ rl.on("line", (line: string) => {
       break;
     case "elf_starts":
       // Elf: a start node per elf; view has goblin_starts, roadblocks, your carrying lists.
-      out = { type: "elf_starts", starts: m.view.default_starts };
+      out = { type: "elf_starts", starts: elfStartNodes(m.view, stat) };
       break;
     case "slow_tiles":
       // Elf, draft step 2 (every map has slow tiles): nodes whose roads become slow; this places none.

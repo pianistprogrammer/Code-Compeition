@@ -37,4 +37,17 @@ Testing against other bots (any player can be the opponent): see `../README.md`.
 - Live Hotfix@1 (Elf routing, but naive Goblins) lost all 36 practice games: no forfeits, but opposing Elves often delivered nearly every gift. This motivated Goblin pursuit.
 - Head-to-head of the new Goblin pursuit against the previous Elf-router version on seeds `0-11`: **12 wins, 0 draws, 0 losses**, no forfeits. Each side has the same Elf code and draft choices; the difference is Goblin movement. The earlier version is available from Git commit `4472056` for reproduction.
 - Live **Hotfix@2 final practice result** (2026-11-30): **25.0% points, −19.35% margin, 25% wins / 0% draws / 75% losses**. Use this final value, not the earlier pending figures, as the baseline for the next change.
+
+## Jerry branch: draft upgrade candidate
+
+The next version groups gift destinations into graph-distance clusters at the `loadout` step, puts
+remote gifts first in each carry list (so a catch removes a less convenient gift), and, for teams
+with three or four Elves, starts near a cluster gift while avoiding Goblin starts and blocked roads.
+The one- and two-Elf maps keep the seeded start nodes: forcing a start next to one gift increased
+early exposure on those maps. The routing and Goblin pursuit from Hotfix@2 are unchanged.
+
+On fixed seeds `0-35`, this draft upgrade won **30/36** against the Hotfix@2 code
+(10/12 on `0-11`, 20/24 on `12-35`), with no forfeits. This is a local head-to-head result,
+not a live leaderboard result; the site's built-in bots are stronger than the player kit's
+random opponent and can change the ranking.
 - Upload: zip the **contents** of this folder with `bot.ts` at the zip's root, choose language `typescript` and entry file `bot.ts` on the team page.
