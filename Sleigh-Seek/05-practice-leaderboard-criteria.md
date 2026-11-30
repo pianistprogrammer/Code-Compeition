@@ -94,7 +94,7 @@ rows simultaneously.
 
 ## 5. How many games per row — resolved by Hotfix's upload
 
-**Current practice is 36 games per team, not 60.** Hotfix@1's completed practice has exactly **72 half logs**
+**The visible practice log has 36 games per team version.** Hotfix@1's completed practice has exactly **72 half logs**
 in `GET /api/games?kind=practice&limit=2000`: 24 halves against each of `heuristic`, `reference`, and `smart`.
 That is 12 maps × 3 built-in opponents × 2 halves = **36 games**, matching the page text.
 Hotfix@1 had zero forfeits and lost all 36 games.
@@ -105,8 +105,12 @@ The old shares may represent an earlier scoring cohort or another backend state;
 cannot be established from the snapshot alone. Treat §4 as an arithmetic reconstruction of *that snapshot*,
 not as the current practice schedule.
 
-What is confirmed: the per-game maths, the 1 / ½ weighting, the per-map margin normalisation, the ordering
-rule, the forfeit handling, and today's 36-game schedule.
+**Correction after Hotfix@2/@3:** their final leaderboard percentages do *not* reconstruct from
+these 36 visible games (@2: 25.0% board vs 13/36 visible wins; @3: 35.0% board vs 20/36).
+So the *visible* schedule is confirmed, but the server's complete board denominator and
+aggregation are **not**. See [06-local-vs-leaderboard.md](./06-local-vs-leaderboard.md).
+The per-game maths, 1 / ½ weighting, per-map margin, and forfeit handling remain confirmed
+at the game level, not as a complete explanation of the leaderboard API.
 
 ## 6. Tournament dashboard criteria (same site, different page)
 
