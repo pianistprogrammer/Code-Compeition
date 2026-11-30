@@ -19,7 +19,7 @@ The four docs files are the full text of the site's docs pages (`/docs`, `/docs/
 ## Our bot
 
 - Language: **TypeScript**, run as `["node", "bot.ts"]` — Node 24 strips the types, so there is no build step and no dependencies.
-- Our Elf bot routes to its nearest carried gift via weighted shortest paths, honoring slow tiles and roadblocks. Goblins still use the starter's first-open-node move, and draft replies use the starter's choices. The next work is Goblin strategy and then better draft choices (`loadout`, `slow_tiles`, `goblin_setup`, `elf_starts`).
+- Our Elf bot routes to its nearest carried gift via weighted shortest paths, honoring slow tiles and roadblocks. Goblins pursue visible Elves on weighted shortest paths. Draft replies still use the starter's choices; the next work is better drafts (`loadout`, `slow_tiles`, `goblin_setup`, `elf_starts`) and threat-aware Elf routing.
 - Run it locally: `cd bot && node bot.ts` (it speaks JSON lines on stdin/stdout; logs go to stderr).
 - Test against other bots with the [player kit](https://sns-24c7513f.germanywestcentral.cloudapp.azure.com/player-kit.zip): `python play.py <path>/bot.ts random` etc.
 - Upload: zip the **contents** of `bot/` with `bot.ts` at the root, then pick language `typescript` and entry file `bot.ts` on the team page. Latest upload wins, up to 10 an hour.

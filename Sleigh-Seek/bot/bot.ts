@@ -8,8 +8,7 @@
 // Run: `node bot.ts` (Node >= 23 strips the type annotations natively; this file uses
 // erasable-only TS — type annotations + interfaces, no enums/namespaces).
 //
-// Elf routes use weighted shortest paths to the nearest gift this Elf carries.
-// The Goblin side remains the starter baseline, to measure the Elf change alone.
+// Elves route to their carried gifts; Goblins pursue visible Elves.
 
 import * as readline from "node:readline";
 
@@ -17,8 +16,10 @@ interface Transit { frm: number; to: number; progress: number; weight: number; }
 interface Unit { idx: number; node: number | null; transit: Transit | null; legal_targets: number[]; }
 interface Road { to: number; weight: number; }
 interface Gift { gid: number; dest: number; status: string; }
+interface VisibleUnit { node: number | null; transit: Transit | null; }
 interface Observation {
   my: Unit[];
+  elves: VisibleUnit[];
   gifts: Gift[];
   carrying: Record<string, number[]>;
   slow_tiles?: number[];
@@ -104,14 +105,50 @@ function nearestGiftHop(
   return null;
 }
 
+// A single multi-source search routes all Goblins toward the nearest visible Elf.
+// Reverse paths from Elves to Goblins avoid doing up to 32 searches per tick.
+function goblinPursuit(obs: Observation, slow: Set<number>, slowTicks: number): Int32Array {
+  const next = new Int32Array(roads.length);
+  next.fill(-1);
+  const distance = new Float64Array(roads.length);
+  distance.fill(Infinity);
+  const queue = new MinHeap();
+  for (const elf of obs.elves) {
+    const target = elf.node ?? elf.transit?.to;
+    if (target === undefined || target === null || distance[target] === 0) continue;
+    distance[target] = 0;
+    queue.push([0, target, -1]);
+  }
+  while (queue.length) {
+    const [cost, node] = queue.pop();
+    if (cost !== distance[node]) continue;
+    for (const road of roads[node]) {
+      // Goblins can pass through Elf roadblocks; slow tiles slow both sides.
+      const weight = slow.has(node) || slow.has(road.to)
+        ? Math.max(road.weight, slowTicks) : road.weight;
+      const nextCost = cost + weight;
+      if (nextCost >= distance[road.to]) continue;
+      distance[road.to] = nextCost;
+      next[road.to] = node;
+      queue.push([nextCost, road.to, -1]);
+    }
+  }
+  return next;
+}
+
 // One move per unit (a target node id, or null to stay), in unit order. obs.my[i].legal_targets
 // already lists the nodes unit i may move to this tick (empty while mid-edge). Elf bots also get
 // obs.carrying + stat.gift_dests; Goblin bots get every unit's position but NOT gift destinations.
 function chooseMoves(stat: any, obs: Observation): (number | null)[] {
-  if (stat.side === "goblin") {
-    return obs.my.map((u) => u.legal_targets[0] ?? null); // unchanged starter behavior
-  }
   const slow = new Set(obs.slow_tiles ?? []);
+  if (stat.side === "goblin") {
+    const next = goblinPursuit(obs, slow, stat.slow_ticks ?? 0);
+    return obs.my.map((unit) => {
+      if (unit.node === null) return null;
+      const hop = next[unit.node];
+      return unit.legal_targets.includes(hop) ? hop : null;
+    });
+  }
   const blocked = new Set(obs.roadblocks.map(([a, b]) => blockedKey(a, b)));
   const active = new Map(obs.gifts.filter((gift) => gift.status === "carried")
     .map((gift) => [gift.gid, gift.dest]));
