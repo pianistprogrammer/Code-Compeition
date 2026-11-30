@@ -11,6 +11,7 @@ Everything for the Sleigh & Seek bot competition: the extracted docs, and the bo
 | `03-bot-protocol.md` | Docs — Bot protocol: message flow, timeouts and faults, determinism, slow tiles, message reference, shared types |
 | `04-sandbox-and-languages.md` | Docs — Sandbox and languages: limits, per-language build/run, uploads, packages |
 | `05-practice-leaderboard-criteria.md` | Reverse engineering of the practice leaderboard: how the dashboard scores and ranks, re-derived from `/api/leaderboard`, the shipped frontend and the engine |
+| `player-kit/` | The organizers' player kit, exactly as downloaded (`player-kit.zip`): the engine this site runs, the protocol, a local runner (`play.py`), the replay viewer, and every starter kit |
 | `bot/` | Our bot, from the **TypeScript** starter kit (`bot.ts` + the kit's README) |
 
 The four docs files are the full text of the site's docs pages (`/docs`, `/docs/rules`, `/docs/protocol`, `/docs/limits`), with all tables and JSON examples.
