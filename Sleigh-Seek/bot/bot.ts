@@ -20,6 +20,7 @@ interface VisibleUnit { node: number | null; transit: Transit | null; }
 interface Observation {
   my: Unit[];
   elves: VisibleUnit[];
+  goblins: VisibleUnit[];
   gifts: Gift[];
   carrying: Record<string, number[]>;
   slow_tiles?: number[];
@@ -168,12 +169,45 @@ function elfStartNodes(view: any, stat: any): number[] {
   });
 }
 
-function nearestGiftHop(
+// Ticks for the nearest Goblin to reach each node, on the same weighted graph.
+// Goblins ignore Elf roadblocks, and snow slows both sides equally.
+function goblinReach(goblins: VisibleUnit[], slow: Set<number>, slowTicks: number): Float64Array {
+  const distance = new Float64Array(roads.length);
+  distance.fill(Infinity);
+  const queue = new MinHeap();
+  for (const goblin of goblins) {
+    const target = goblin.node ?? goblin.transit?.to;
+    if (target === undefined || target === null || distance[target] === 0) continue;
+    distance[target] = 0;
+    queue.push([0, target, -1]);
+  }
+  while (queue.length) {
+    const [cost, node] = queue.pop();
+    if (cost !== distance[node]) continue;
+    for (const road of roads[node]) {
+      const weight = slow.has(node) || slow.has(road.to)
+        ? Math.max(road.weight, slowTicks) : road.weight;
+      const nextCost = cost + weight;
+      if (nextCost >= distance[road.to]) continue;
+      distance[road.to] = nextCost;
+      queue.push([nextCost, road.to, -1]);
+    }
+  }
+  return distance;
+}
+
+// Route to a carried gift while pricing the two ways a Goblin takes one:
+// standing on our arrival node no later than we get there, or meeting us
+// head-on along the same road. Both are visible, so they can be avoided.
+function elfSafeHop(
   start: number,
   targets: Set<number>,
   slow: Set<number>,
   blocked: Set<string>,
   slowTicks: number,
+  goblinDistance: Float64Array,
+  oncoming: Set<string>,
+  risk: number,
 ): number | null {
   if (targets.size === 0) return null;
   const distance = new Float64Array(roads.length);
@@ -189,7 +223,12 @@ function nearestGiftHop(
       if (blocked.has(blockedKey(node, road.to))) continue;
       const weight = slow.has(node) || slow.has(road.to)
         ? Math.max(road.weight, slowTicks) : road.weight;
-      const nextCost = cost + weight;
+      let penalty = 0;
+      const arrival = goblinDistance[road.to];
+      if (arrival <= weight) penalty += risk * 2;
+      else if (arrival - weight <= 1) penalty += risk;
+      if (oncoming.has(`${road.to}>${node}`)) penalty += risk * 2;
+      const nextCost = cost + weight + penalty;
       if (nextCost >= distance[road.to]) continue;
       distance[road.to] = nextCost;
       queue.push([nextCost, road.to, first < 0 ? road.to : first]);
@@ -228,6 +267,125 @@ function goblinNearest(obs: Observation, slow: Set<number>, slowTicks: number): 
     const hop = next[unit.node];
     return unit.legal_targets.includes(hop) ? hop : null;
   });
+}
+
+// Maximally-spread n start nodes: farthest-point seeding over the full graph.
+function spreadStarts(n: number): number[] {
+  const nodeCount = roads.length;
+  if (n === 0) return [];
+  const field0 = distancesFrom([0]);
+  let first = 0;
+  for (let i = 1; i < nodeCount; i++) {
+    if (field0[i] > field0[first]) first = i;
+  }
+  const seeds: number[] = [first];
+  const fields: Float64Array[] = [distancesFrom([first])];
+  for (let k = 1; k < n; k++) {
+    let farthest = 0, largest = -1;
+    for (let node = 0; node < nodeCount; node++) {
+      let nearest = Infinity;
+      for (const f of fields) if (f[node] < nearest) nearest = f[node];
+      if (nearest > largest) { farthest = node; largest = nearest; }
+    }
+    seeds.push(farthest);
+    fields.push(distancesFrom([farthest]));
+  }
+  return seeds;
+}
+
+// Iterative Tarjan's bridge detection. Returns blocked-key strings of edges that
+// would disconnect the graph — these cannot be roadblocked.
+function findBridges(): Set<string> {
+  const n = roads.length;
+  const disc = new Int32Array(n).fill(-1);
+  const low = new Int32Array(n);
+  const par = new Int32Array(n).fill(-1);
+  const bridges = new Set<string>();
+  let timer = 0;
+  for (let start = 0; start < n; start++) {
+    if (disc[start] !== -1) continue;
+    const stack: { node: number; ei: number }[] = [{ node: start, ei: 0 }];
+    disc[start] = low[start] = timer++;
+    while (stack.length) {
+      const frame = stack[stack.length - 1];
+      const u = frame.node;
+      if (frame.ei < roads[u].length) {
+        const v = roads[u][frame.ei++].to;
+        if (disc[v] === -1) {
+          par[v] = u;
+          disc[v] = low[v] = timer++;
+          stack.push({ node: v, ei: 0 });
+        } else if (v !== par[u]) {
+          if (disc[v] < low[u]) low[u] = disc[v];
+        }
+      } else {
+        stack.pop();
+        if (par[u] !== -1) {
+          if (low[u] < low[par[u]]) low[par[u]] = low[u];
+          if (low[u] > disc[par[u]]) bridges.add(blockedKey(par[u], u));
+        }
+      }
+    }
+  }
+  return bridges;
+}
+
+// BFS connectivity check with a set of blocked edges.
+function isConnectedExcept(blocked: Set<string>): boolean {
+  const n = roads.length;
+  const visited = new Uint8Array(n);
+  const stack = [0];
+  visited[0] = 1;
+  let count = 1;
+  while (stack.length) {
+    const u = stack.pop()!;
+    for (const road of roads[u]) {
+      if (!visited[road.to] && !blocked.has(blockedKey(u, road.to))) {
+        visited[road.to] = 1;
+        count++;
+        stack.push(road.to);
+      }
+    }
+  }
+  return count === n;
+}
+
+// Select high-betweenness non-bridge edges for roadblocks.
+// Uses K-source shortest-path trees as a betweenness proxy, greedily adds edges
+// while verifying the graph stays connected after each addition.
+function selectRoadblocks(maxCount: number): [number, number][] {
+  if (maxCount === 0) return [];
+  const n = roads.length;
+  const bridges = findBridges();
+  const seeds = spreadStarts(Math.min(8, maxCount + 2));
+  const edgeScore = new Map<string, number>();
+  for (const seed of seeds) {
+    const dist = distancesFrom([seed]);
+    for (let u = 0; u < n; u++) {
+      for (const road of roads[u]) {
+        const v = road.to;
+        if (v <= u) continue;
+        const key = blockedKey(u, v);
+        if (bridges.has(key)) continue;
+        if (dist[u] + road.weight === dist[v] || dist[v] + road.weight === dist[u])
+          edgeScore.set(key, (edgeScore.get(key) ?? 0) + 1);
+      }
+    }
+  }
+  const sorted = Array.from(edgeScore.entries()).sort((a, b) => b[1] - a[1]);
+  const result: [number, number][] = [];
+  const blocked = new Set<string>();
+  for (const [key] of sorted) {
+    if (result.length >= maxCount) break;
+    blocked.add(key);
+    if (isConnectedExcept(blocked)) {
+      const colon = key.indexOf(':');
+      result.push([+key.slice(0, colon), +key.slice(colon + 1)]);
+    } else {
+      blocked.delete(key);
+    }
+  }
+  return result;
 }
 
 // Route each Goblin toward an Elf, but avoid sending the entire pack after one
@@ -291,7 +449,7 @@ function chooseMoves(stat: any, obs: Observation): (number | null)[] {
   const slow = new Set(obs.slow_tiles ?? []);
   if (stat.side === "goblin") {
     const balance = obs.elves.length > 1 &&
-      (mapKind === "walls" || mapKind === "spatial" && obs.elves.length >= 4);
+      (mapKind === "walls" || mapKind === "spatial");
     return balance
       ? goblinPursuit(obs, slow, stat.slow_ticks ?? 0)
       : goblinNearest(obs, slow, stat.slow_ticks ?? 0);
@@ -299,6 +457,12 @@ function chooseMoves(stat: any, obs: Observation): (number | null)[] {
   const blocked = new Set(obs.roadblocks.map(([a, b]) => blockedKey(a, b)));
   const active = new Map(obs.gifts.filter((gift) => gift.status === "carried")
     .map((gift) => [gift.gid, gift.dest]));
+  const goblinDistance = goblinReach(obs.goblins, slow, stat.slow_ticks ?? 0);
+  const oncoming = new Set<string>();
+  for (const g of obs.goblins) {
+    if (g.transit) oncoming.add(`${g.transit.frm}>${g.transit.to}`);
+  }
+  const risk = 15;
   return obs.my.map((unit) => {
     if (unit.node === null) return null; // committed to a road already
     const destinations = new Set<number>();
@@ -306,7 +470,8 @@ function chooseMoves(stat: any, obs: Observation): (number | null)[] {
       const dest = active.get(gid);
       if (dest !== undefined) destinations.add(dest);
     }
-    const hop = nearestGiftHop(unit.node, destinations, slow, blocked, stat.slow_ticks ?? 0);
+    const hop = elfSafeHop(unit.node, destinations, slow, blocked, stat.slow_ticks ?? 0,
+      goblinDistance, oncoming, risk);
     return hop !== null && unit.legal_targets.includes(hop) ? hop : null;
   });
 }
@@ -331,10 +496,21 @@ rl.on("line", (line: string) => {
       out = { type: "loadout", loadout };
       break;
     }
-    case "goblin_setup":
-      // Goblin: a start node per goblin + roadblocks (the graph must stay connected); this places none.
-      out = { type: "goblin_setup", starts: m.view.default_starts, roadblocks: [] };
+    case "goblin_setup": {
+      // Spread starts reliably help on grid and spatial 4-elf games (all-map coverage needed).
+      // On walls maps and 1-3 elf games, extremal nodes land in corridor dead-ends far from
+      // the action — seeded defaults perform better there.
+      const nElves = m.view.n_elves;
+      const starts = (nElves >= 4 && mapKind !== "walls")
+        ? spreadStarts(m.view.n_goblins)
+        : m.view.default_starts;
+      out = {
+        type: "goblin_setup",
+        starts,
+        roadblocks: selectRoadblocks(m.view.n_roadblocks),
+      };
       break;
+    }
     case "elf_starts":
       // Elf: a start node per elf; view has goblin_starts, roadblocks, your carrying lists.
       out = { type: "elf_starts", starts: elfStartNodes(m.view, stat) };
