@@ -1,0 +1,35 @@
+# Sleigh & Seek — team Hotfix
+
+Everything for the Sleigh & Seek bot competition: the extracted docs, and the bot we build for team **Hotfix**.
+
+## Layout
+
+| path | what it is |
+| --- | --- |
+| `01-start.md` | Docs — Start: the story, your first bot, starter kits, player kit |
+| `02-rules.md` | Docs — Rules: the map, the draft, moving, catching, halves and games, faults, practice, tournament |
+| `03-bot-protocol.md` | Docs — Bot protocol: message flow, timeouts and faults, determinism, slow tiles, message reference, shared types |
+| `04-sandbox-and-languages.md` | Docs — Sandbox and languages: limits, per-language build/run, uploads, packages |
+| `bot/` | Our bot, from the **TypeScript** starter kit (`bot.ts` + the kit's README) |
+
+The four docs files are the full text of the site's docs pages (`/docs`, `/docs/rules`, `/docs/protocol`, `/docs/limits`), with all tables and JSON examples.
+
+## Our bot
+
+- Language: **TypeScript**, run as `["node", "bot.ts"]` — Node 24 strips the types, so there is no build step and no dependencies.
+- The kit plays a legal-but-naive game (first open node each tick) and takes every draft default. The work is in `chooseMoves(stat, obs)` and in the four draft replies: `loadout`, `slow_tiles`, `goblin_setup`, `elf_starts`.
+- Run it locally: `cd bot && node bot.ts` (it speaks JSON lines on stdin/stdout; logs go to stderr).
+- Test against other bots with the [player kit](https://sns-24c7513f.germanywestcentral.cloudapp.azure.com/player-kit.zip): `python play.py <path>/bot.ts random` etc.
+- Upload: zip the **contents** of `bot/` with `bot.ts` at the root, then pick language `typescript` and entry file `bot.ts` on the team page. Latest upload wins, up to 10 an hour.
+
+## Key numbers (from the docs)
+
+- 5 s to start (`init` → `ready`) and per draft step; **100 ms per tick**; 1 CPU; 512 MB; no network; `/tmp` writable to 64 MB.
+- Up to 4 Elves, up to 32 Goblins, 400–1500 nodes, one game = two halves on the same seeded map (you play Elves in one, Goblins in the other).
+- Practice: one game per built-in bot (heuristic, reference, smart) on each of 12 maps; ranked by points per game, then margin.
+
+## At a glance
+
+- The game: two sides on a node/road map — Elves deliver gifts, Goblins catch Elves to steal and destroy them. Your bot plays both sides in two halves of the same seeded map; whoever delivers more as the Elves wins.
+- A bot is a JSON-lines process: one object per line in on stdin, one out on stdout; stderr is free for logs.
+- Languages the site accepts: Python, TypeScript/JavaScript, C++, Java, C#. Uploads: zip/tar.gz ≤ 10 MB, latest 5 versions kept.

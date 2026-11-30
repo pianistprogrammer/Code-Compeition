@@ -1,28 +1,13 @@
 # Code-Competition — CEE+ Programming Competition 2026
 
-Notes and extracted documentation for the two tracks of the CEE+ Programming Competition 2026.
+Notes, docs and code for the two tracks of the CEE+ Programming Competition 2026.
 
-## Contents
+| folder | track | contents |
+| --- | --- | --- |
+| [Sleigh-Seek/](./Sleigh-Seek/README.md) | Bot competition — one bot that plays both the Elves and the Goblins | Full docs (start, rules, protocol, sandbox and languages) and our TypeScript bot for team **Hotfix** |
+| [ElfOS/](./ElfOS/README.md) | Design track — build ElfOS, the operating system for Santa's workshop | The full Work Zone article: challenge, deliverables, submission, rules, scoring, jury |
 
-- `docs/Sleigh-Seek/` — the bot competition: write one bot that plays both the Elves and the Goblins
-  - `01-start.md` — Start: the story, your first bot, starter kits, player kit
-  - `02-rules.md` — Rules: the map, the draft, moving, catching, halves and games, faults, practice, tournament
-  - `03-bot-protocol.md` — Bot protocol: message flow, timeouts and faults, determinism, slow tiles, message reference, shared types
-  - `04-sandbox-and-languages.md` — Sandbox, languages and uploads: limits, per-language build/run, uploads, packages
-- `docs/ElfOS/` — the design track: build ElfOS, the operating system for Santa's workshop
-  - `01-the-elves-need-an-elfos.md` — the full Work Zone article (challenge, deliverables, submission, rules, scoring, jury)
-- `docs/README.md` — index of both tracks
-
-All pages were extracted in full (prose, lists, tables and JSON examples).
-
-## Sleigh & Seek — quick summary
-
-- Elves deliver gifts, Goblins catch them to steal and destroy gifts; your one bot plays both
-  sides in two halves of the same seeded map, and whoever delivers more gifts as the Elves wins.
-- A bot is a JSON-lines process: one JSON object per line on stdin, one per line on stdout;
-  stderr is free for logs.
-- 5 s to start and per draft step, 100 ms per tick; 1 CPU, 512 MB, no network in the sandbox.
-- Languages: Python, TypeScript/JavaScript, C++, Java, C#. Upload a zip/tar.gz of ≤ 10 MB.
+Each folder has its own `README.md` as index; the numbered files hold the full page text, tables and examples.
 
 ## ElfOS — quick summary
 
@@ -31,6 +16,15 @@ All pages were extracted in full (prose, lists, tables and JSON examples).
   browser prototype (mock data fine), and a ≤ 3-minute video pitch.
 - Submit a public Prototype URL and a Video URL; jury needs no accounts. Deadline 5PM sharp.
 - Scoring: Design & UX 30% · Creativity & Innovation 30% · Implementation & AI Usage 30% · Presentation 10%.
+
+## Sleigh & Seek — quick summary
+
+- Elves deliver gifts, Goblins catch them to steal and destroy gifts; your one bot plays both
+  sides in two halves of the same seeded map, and whoever delivers more gifts as the Elves wins.
+- A bot is a JSON-lines process: one JSON object per line on stdin, one per line on stdout;
+  stderr is free for logs.
+- 5 s to start and per draft step, 100 ms per tick; 1 CPU, 512 MB, no network in the sandbox.
+- Our entry: TypeScript, `Sleigh-Seek/bot/bot.ts`, run as `node bot.ts` (Node 24, no build step).
 
 ## Sources
 
